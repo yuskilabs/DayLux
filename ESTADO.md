@@ -1,0 +1,71 @@
+# BrilloSolar: estado del proyecto
+
+Última actualización: 19/12/2026 · versión instalada: **1.2.3**
+
+## Qué es
+
+App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC/CI** el brillo del monitor **ASUS ProArt PA32QCV** siguiendo una curva según la posición del sol, al estilo del modo Location de Lunar. Además, F1/F2 del teclado controlan el brillo del monitor.
+
+- Repositorio: `yuskilabs/brillosolar` (público). Identificador: `com.yuskilabs.brillosolar`.
+- Mac: Apple Silicon, **macOS 27.3**, Magic Keyboard con Touch ID y teclado numérico, ratón Logitech G502 X.
+- Monitor por Thunderbolt/USB-C. **Escala DDC de brillo 0–400** (el monitor informa 400). VCP 0x10.
+
+## Cómo se compila e instala (flujo que funciona)
+
+1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`BrilloSolar_vX.Y.Z.zip` + `VERSION.txt`).
+2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y copiar el zip al Mac en `~/Downloads/BrilloSolar-build/`.
+3. En el Mac: doble clic en `Instalar.command` (desde el Finder, con control del ordenador). Cierra la app, la instala en /Applications sin cuarentena y la abre.
+4. Registro de la app: `~/Library/Logs/BrilloSolar.log` (hay acceso de lectura a `~/Library/Logs`). `Diagnostico.command` lo copia a la carpeta.
+
+Archivos en `~/Downloads/BrilloSolar-build/`: `Instalar.command`, `Gatekeeper.command`, `Diagnostico.command` y la última versión.
+
+## Firma
+
+- Certificado autofirmado «BrilloSolar Yuskilabs» (válido hasta 2046). Secretos del repositorio: `SIGN_P12` y `SIGN_P12_PASSWORD`. La clave nunca va en el código.
+- Requisito designado estable: `identifier "com.yuskilabs.brillosolar" and certificate root = H"ac4e2ba4…839a"`. Así macOS **conserva los permisos entre versiones**.
+- El Mac **no** necesita confiar en el certificado (probado: con y sin confianza funciona igual).
+
+## Teclas de brillo en macOS 27.3: lo que funciona y lo que no
+
+**Funciona (1.2.3):** lectura del teclado a nivel **HID** (IOHIDManager: F1 = uso 0x3A, F2 = 0x3B de la página 0x07; también brillo del bloque de consumo 0x6F/0x70) con el permiso **Monitorización de los dispositivos de entrada**. El Magic Keyboard aparece como dos dispositivos HID; hay antirrebote de 60 ms.
+
+**Requisito clave:** la app tuvo que abrirse **una vez con «Abrir igualmente»** (Gatekeeper) para que macOS respetara sus permisos. Si algún día deja de funcionar, usar `Gatekeeper.command` (instala con marca de cuarentena; luego Ajustes › Privacidad y seguridad › Abrir igualmente).
+
+**No funciona / descartado:**
+- Accesibilidad: en 27.3 esa sección solo admite apps de accesibilidad (lectores de pantalla…).
+- **Anulación de las protecciones del sistema y las apps**: aunque se añada con «Controlar todo el Mac», `CGPreflightPostEventAccess` sigue en false y no se puede crear un event tap que intercepte. Solo lo consiguen apps con Developer ID (Lunar, BetterTouchTool…). No hace falta añadir BrilloSolar ahí.
+- Event tap de sesión (NX_SYSDEFINED subtipo 8): en un Mac sin pantalla integrada, macOS se queda las teclas de brillo y **nunca llegan** a la sesión (solo llegan eventos de ratón, subtipo 7).
+- Firma ad hoc: el permiso se pierde en cada compilación.
+- Confiar en el certificado en el llavero: no era necesario.
+
+**Alternativa sin permisos (también funciona):** marcar «Usar F1, F2… como teclas de función estándar» en Ajustes › Teclado y activar en la app «Usar F1/F2 como teclas de función» (atajos globales de Carbon). Inconveniente: el resto de teclas especiales necesitan fn.
+
+**Detalles:**
+- El indicador de la barra de estado («Está accediendo al teclado y al ratón») es normal. Su botón abre «Anulación de las protecciones», aunque el permiso real está en Monitorización.
+- En Monitorización, BrilloSolar puede salir con icono genérico (caché de Ajustes).
+- Lunar está instalado: si se abre, puede pelearse por el brillo.
+- Compilar en el Mac del usuario con las Command Line Tools: `@State` de SwiftUI falla (falta el plugin de macros), por eso no se usa.
+- Los servidores de artefactos de GitHub Actions están bloqueados desde la sesión de Claude y desde el Mac; por eso se publica en la rama `app`. Los secretos del repositorio no se pueden crear desde la sesión: los pone el usuario a mano.
+
+## Funciones actuales
+
+- Curva solar (NOAA): mínimo con el sol por debajo de −6°, máximo al mediodía solar de cada día, factor de curva ajustable, transiciones suaves.
+- Ajuste manual aprendido como corrección sobre la curva.
+- Ubicación del Mac o coordenadas manuales (Málaga por defecto).
+- F1/F2 con indicador en pantalla (Mayúsculas + Opción: pasos finos).
+- Panel con gráfica del día, elevación del sol, amanecer y ocaso. Abrir al iniciar sesión. Redetección al despertar o reconectar.
+- Icono: diseño del usuario (arco degradado azul a naranja con sol y monitor con barras).
+
+## Historial
+
+- 1.0: primera versión compilada en el Mac (ad hoc).
+- 1.1: GitHub + firma estable + registro de diagnóstico + identificador com.yuskilabs.
+- 1.2: escucha por Monitorización de entrada + icono del usuario.
+- 1.2.1: lectura HID del teclado.
+- 1.2.2: igual, instalada con Gatekeeper («Abrir igualmente»): aquí empezó a funcionar.
+- 1.2.3: arreglo de la doble pulsación.
+
+## Ideas pendientes
+
+- Versión simplificada del icono para tamaños pequeños.
+- Quitar el registro detallado de teclas cuando ya no haga falta.
