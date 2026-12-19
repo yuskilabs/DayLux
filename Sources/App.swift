@@ -125,7 +125,7 @@ struct SettingsView: View {
                     Text("Teclas de brillo activas. Mayús + Opción: pasos finos").font(.caption2).foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Para las teclas de brillo, macOS 27.3 pide añadir BrilloSolar en Privacidad y seguridad, en la sección de anulación de protecciones del sistema y apps.")
+                        Text("Para las teclas de brillo, activa BrilloSolar en Ajustes del Sistema › Privacidad y seguridad › Monitorización de los dispositivos de entrada.")
                             .font(.caption).foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Abrir Privacidad y seguridad") { engine.requestKeysPermission() }.controlSize(.small)

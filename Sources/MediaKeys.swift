@@ -20,35 +20,52 @@ final class MediaKeyTap {
     var handler: ((Bool, Bool) -> Void)?
 
     var isRunning: Bool { tap != nil }
+    /// true si el tap solo escucha (Monitorización de entrada): no puede «quedarse» la tecla.
+    private(set) var listenOnly = false
+    private var listenRequested = false
     private var lastStartLogged: Bool?
     private var monitor: Any?
 
-    static func hasPermission() -> Bool { CGPreflightPostEventAccess() }
-    static func requestPermission() { _ = CGRequestPostEventAccess() }
+    static func hasPermission() -> Bool { CGPreflightPostEventAccess() || CGPreflightListenEventAccess() }
+    static func requestPermission() {
+        _ = CGRequestPostEventAccess()
+        _ = CGRequestListenEventAccess()
+    }
 
     /// Intenta crear el event tap. Devuelve false si macOS no lo permite todavía.
     @discardableResult
     func start() -> Bool {
         if tap != nil { return true }
         let mask = CGEventMask(1 << 14)
-        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap,
-                                        place: .headInsertEventTap,
-                                        options: .defaultTap,
-                                        eventsOfInterest: mask,
-                                        callback: mediaKeyCallback,
-                                        userInfo: nil) else {
+        // 1) Interceptar (necesita «Anulación de las protecciones del sistema y las apps»).
+        var t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                  eventsOfInterest: mask, callback: mediaKeyCallback, userInfo: nil)
+        var onlyListen = false
+        // 2) Solo escuchar (necesita «Monitorización de los dispositivos de entrada»).
+        if t == nil {
+            t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+                                  eventsOfInterest: mask, callback: mediaKeyCallback, userInfo: nil)
+            onlyListen = t != nil
+            if t == nil && !listenRequested {
+                listenRequested = true
+                let ok = CGRequestListenEventAccess()
+                Log.write("pedido permiso de Monitorización de entrada (respuesta inmediata=\(ok))")
+            }
+        }
+        guard let tapRef = t else {
             if lastStartLogged != false {
                 Log.write("event tap: NO se pudo crear (postEvent=\(CGPreflightPostEventAccess()), listen=\(CGPreflightListenEventAccess()), AX=\(AXIsProcessTrusted()))")
                 lastStartLogged = false
             }
             return false
         }
-        Log.write("event tap: creado y activo")
+        listenOnly = onlyListen
+        Log.write("event tap: creado y activo (\(onlyListen ? "solo escucha" : "interceptando"))")
         lastStartLogged = true
-        tap = t
-        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
+        tap = tapRef
+        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tapRef, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: t, enable: true)
+        CGEvent.tapEnable(tap: tapRef, enable: true)
         return true
     }
 
@@ -128,7 +145,7 @@ private func mediaKeyCallback(proxy: CGEventTapProxy, type: CGEventType, event: 
         let fine = flags.contains(.shift) && flags.contains(.option)
         DispatchQueue.main.async { keys.handler?(keyCode == 2, fine) }
     }
-    return nil   // nos la quedamos para que macOS no muestre el «no se puede ajustar»
+    return keys.listenOnly ? pass : nil   // si interceptamos, nos la quedamos
 }
 
 // MARK: - Indicador en pantalla
