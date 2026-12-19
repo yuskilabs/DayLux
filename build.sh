@@ -16,7 +16,7 @@ swiftc -O -parse-as-library \
   -target arm64-apple-macos13.0 \
   -import-objc-header Sources/Bridging.h \
   -framework IOKit -framework CoreLocation -framework ServiceManagement \
-  -framework SwiftUI -framework AppKit \
+  -framework SwiftUI -framework AppKit -framework Security \
   Sources/*.swift \
   -o "$APP/Contents/MacOS/BrilloSolar"
 
