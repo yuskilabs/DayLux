@@ -104,7 +104,7 @@ struct PanelView: View {
                 ScrollView {
                     SettingsView().padding(.trailing, 4)
                 }
-                .frame(maxHeight: 460)
+                .frame(height: 440)   // en el panel de la barra, un ScrollView sin altura fija se queda en 0
             }
 
             Divider()

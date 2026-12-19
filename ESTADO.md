@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 19/12/2026 · versión instalada: **1.4.1**
+Última actualización: 19/12/2026 · versión instalada: **1.4.2**
 
 ## Qué es
 
@@ -69,6 +69,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - 1.3: ajuste en el panel para el tamaño del paso de F1/F2.
 - 1.4: autoinstalación desde la carpeta de Descargas, con interruptor en el panel (desactivada por defecto).
 - 1.4.1: botón grande de Ajustes en el panel (antes era un triángulo pequeño).
+- 1.4.2: los ajustes no se veían al desplegarlos (ScrollView sin altura fija en MenuBarExtra); ahora tienen altura fija de 440.
 
 ## Ideas pendientes
 
