@@ -72,6 +72,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - 1.4.2: los ajustes no se veían al desplegarlos (ScrollView sin altura fija en MenuBarExtra); ahora tienen altura fija de 440.
 
 ## Ideas pendientes
+- **Para la próxima versión (pedido por Alejandro):** que la autoinstalación borre los zips antiguos de BrilloSolar-build y deje solo la versión actual y la anterior.
 
 - Versión simplificada del icono para tamaños pequeños.
 - Quitar el registro detallado de teclas cuando ya no haga falta.
