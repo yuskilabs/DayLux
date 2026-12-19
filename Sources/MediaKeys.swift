@@ -88,7 +88,10 @@ final class MediaKeyTap {
     func dispatch(up: Bool, fine: Bool, source: String) {
         guard active else { return }
         let now = Date()
-        if source != lastSource && now.timeIntervalSince(lastDispatch) < 0.15 { return }
+        let gap = now.timeIntervalSince(lastDispatch)
+        // El mismo teclado puede aparecer como dos dispositivos HID: ignora el duplicado inmediato.
+        if gap < 0.06 { return }
+        if source != lastSource && gap < 0.15 { return }
         lastDispatch = now
         lastSource = source
         handler?(up, fine)

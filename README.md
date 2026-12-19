@@ -21,6 +21,7 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 ## Permisos
 
 - **Ubicación** (opcional): para calcular el sol. Sin ella se usan las coordenadas escritas a mano.
+- **Primera apertura**: en macOS 27.3, hay que abrirla una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respete sus permisos.
 - **Teclas de brillo**: activar la app en *Ajustes del Sistema › Privacidad y seguridad › Monitorización de los dispositivos de entrada* (la app escucha las teclas). Si además está en *Anulación de las protecciones del sistema y las apps*, las intercepta para que macOS no las procese. Alternativa sin permisos: activar «Usar F1, F2, etc. como teclas de función estándar» en Ajustes › Teclado y la opción equivalente de la app.
 
 ## Compilación
