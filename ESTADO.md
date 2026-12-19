@@ -13,11 +13,11 @@ App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC
 ## Cómo se compila e instala (flujo que funciona)
 
 1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`BrilloSolar_vX.Y.Z.zip` + `VERSION.txt`).
-2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y copiar el zip al Mac en `~/Downloads/BrilloSolar-build/`.
+2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y copiar el zip al Mac en `~/Downloads/Apps/BrilloSolar-build/`.
 3. En el Mac: doble clic en `Instalar.command` (desde el Finder, con control del ordenador). Cierra la app, la instala en /Applications sin cuarentena y la abre.
 4. Registro de la app: `~/Library/Logs/BrilloSolar.log` (hay acceso de lectura a `~/Library/Logs`). `Diagnostico.command` lo copia a la carpeta.
 
-Archivos en `~/Downloads/BrilloSolar-build/`: `Instalar.command`, `Gatekeeper.command`, `Diagnostico.command` y la última versión.
+Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeeper.command`, `Diagnostico.command` y la última versión.
 
 ## Firma
 

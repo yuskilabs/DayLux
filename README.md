@@ -35,6 +35,10 @@ build/BrilloSolar.app/Contents/MacOS/BrilloSolar --probe   # comprueba el DDC
 
 La app se firma con un certificado propio y estable (secretos `SIGN_P12` y `SIGN_P12_PASSWORD`), para que macOS conserve los permisos entre versiones. Sin esos secretos se firma ad hoc.
 
+## Instalación
+
+El zip de cada versión se publica en la rama `app`. En el Mac se deja en `~/Downloads/Apps/BrilloSolar-build/` junto a `Instalar.command` (instalación normal), `Gatekeeper.command` (instalación con «Abrir igualmente») y `Diagnostico.command` (copia el registro).
+
 ## Diagnóstico
 
 La app escribe un registro en `~/Library/Logs/BrilloSolar.log`.
