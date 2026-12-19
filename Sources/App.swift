@@ -82,8 +82,29 @@ struct PanelView: View {
 
             Divider()
 
-            DisclosureGroup("Ajustes", isExpanded: $engine.showSettings) {
-                SettingsView().padding(.top, 6)
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { engine.showSettings.toggle() }
+            } label: {
+                HStack {
+                    Image(systemName: "gearshape.fill")
+                    Text(engine.showSettings ? "Ocultar ajustes" : "Ajustes")
+                    Spacer()
+                    Image(systemName: engine.showSettings ? "chevron.up" : "chevron.down")
+                }
+                .font(.body.weight(.medium))
+                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.08)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if engine.showSettings {
+                ScrollView {
+                    SettingsView().padding(.trailing, 4)
+                }
+                .frame(maxHeight: 460)
             }
 
             Divider()
