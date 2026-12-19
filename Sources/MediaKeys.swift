@@ -81,6 +81,19 @@ final class MediaKeyTap {
         Log.write("monitor pasivo: \(monitor == nil ? "no disponible" : "activo")")
     }
 
+    private var lastDispatch = Date.distantPast
+    private var lastSource = ""
+
+    /// Punto común para todas las vías (event tap, HID, atajos). Evita dobles pulsaciones.
+    func dispatch(up: Bool, fine: Bool, source: String) {
+        guard active else { return }
+        let now = Date()
+        if source != lastSource && now.timeIntervalSince(lastDispatch) < 0.15 { return }
+        lastDispatch = now
+        lastSource = source
+        handler?(up, fine)
+    }
+
     func reenable() {
         if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
     }
@@ -118,7 +131,7 @@ private func hotKeyCallback(_ next: EventHandlerCallRef?, _ event: EventRef?, _ 
     Log.write("atajo F1/F2 recibido id=\(hk.id)")
     let up = hk.id == 2 || hk.id == 4
     let fine = hk.id >= 3
-    DispatchQueue.main.async { MediaKeyTap.shared.handler?(up, fine) }
+    DispatchQueue.main.async { MediaKeyTap.shared.dispatch(up: up, fine: fine, source: "atajo") }
     return noErr
 }
 
@@ -136,14 +149,14 @@ private func mediaKeyCallback(proxy: CGEventTapProxy, type: CGEventType, event: 
     guard type.rawValue == 14, let ns = NSEvent(cgEvent: event) else { return pass }
     let data1 = ns.data1
     let keyCode = (data1 & 0xFFFF0000) >> 16
-    Log.write("event tap: sysdefined subtipo=\(ns.subtype.rawValue) código=\(keyCode) data1=0x\(String(data1, radix: 16)) activo=\(keys.active)")
+    if ns.subtype.rawValue != 7 { Log.write("event tap: sysdefined subtipo=\(ns.subtype.rawValue) código=\(keyCode) data1=0x\(String(data1, radix: 16)) activo=\(keys.active)") }
     guard keys.active, ns.subtype.rawValue == 8 else { return pass }
     guard keyCode == 2 || keyCode == 3 else { return pass }   // 2 = brillo +, 3 = brillo −
     let state = (data1 & 0xFF00) >> 8
     if state == 0xA {   // tecla pulsada (incluye autorrepetición)
         let flags = ns.modifierFlags
         let fine = flags.contains(.shift) && flags.contains(.option)
-        DispatchQueue.main.async { keys.handler?(keyCode == 2, fine) }
+        DispatchQueue.main.async { keys.dispatch(up: keyCode == 2, fine: fine, source: "tap") }
     }
     return keys.listenOnly ? pass : nil   // si interceptamos, nos la quedamos
 }

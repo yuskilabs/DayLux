@@ -238,11 +238,13 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func setupKeys() {
         MediaKeyTap.shared.handler = { [weak self] up, fine in self?.brightnessKey(up: up, fine: fine) }
         MediaKeyTap.shared.startDiagnosticMonitor()
+        HIDKeys.shared.standardFunctionKeys = plainFKeys
+        HIDKeys.shared.start()
         Log.write("teclas: activadas=\(keysEnabled) F1F2=\(plainFKeys) postEvent=\(CGPreflightPostEventAccess()) listen=\(CGPreflightListenEventAccess())")
         updateKeys()
         guard keysEnabled else { return }
-        keysPermission = MediaKeyTap.shared.start()
-        if !keysPermission {
+        keysPermission = MediaKeyTap.shared.start() || HIDKeys.shared.isOpen
+        if !(MediaKeyTap.shared.isRunning && HIDKeys.shared.isOpen) {
             MediaKeyTap.requestPermission()
             waitForPermission()
         }
@@ -253,10 +255,11 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         permissionTimer?.invalidate()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
-            if MediaKeyTap.shared.start() {
+            HIDKeys.shared.retryIfNeeded()
+            if MediaKeyTap.shared.start() || HIDKeys.shared.isOpen {
                 self.keysPermission = true
-                t.invalidate()
             }
+            if MediaKeyTap.shared.isRunning && HIDKeys.shared.isOpen { t.invalidate() }
         }
     }
 
@@ -272,6 +275,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard !loading else { return }
         MediaKeyTap.shared.active = keysEnabled && connected
         MediaKeyTap.shared.setFunctionKeyHotKeys(keysEnabled && plainFKeys && connected)
+        HIDKeys.shared.standardFunctionKeys = plainFKeys
         if keysEnabled && !MediaKeyTap.shared.isRunning {
             keysPermission = MediaKeyTap.shared.start()
         }
