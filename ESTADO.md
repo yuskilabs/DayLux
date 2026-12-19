@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 19/12/2026 · versión instalada: **1.2.3**
+Última actualización: 19/12/2026 · versión instalada: **1.3**
 
 ## Qué es
 
@@ -52,7 +52,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - Curva solar (NOAA): mínimo con el sol por debajo de −6°, máximo al mediodía solar de cada día, factor de curva ajustable, transiciones suaves.
 - Ajuste manual aprendido como corrección sobre la curva.
 - Ubicación del Mac o coordenadas manuales (Málaga por defecto).
-- F1/F2 con indicador en pantalla (Mayúsculas + Opción: pasos finos).
+- F1/F2 con indicador en pantalla. Tamaño del paso elegible en el panel (1, 2, 3, 4, 5, 6,25 o 10 %; por defecto 6,25 % = 16 pasos). Mayúsculas + Opción: paso fino (la cuarta parte, mínimo 1 %).
 - Panel con gráfica del día, elevación del sol, amanecer y ocaso. Abrir al iniciar sesión. Redetección al despertar o reconectar.
 - Icono: diseño del usuario (arco degradado azul a naranja con sol y monitor con barras).
 
@@ -64,6 +64,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - 1.2.1: lectura HID del teclado.
 - 1.2.2: igual, instalada con Gatekeeper («Abrir igualmente»): aquí empezó a funcionar.
 - 1.2.3: arreglo de la doble pulsación.
+- 1.3: ajuste en el panel para el tamaño del paso de F1/F2.
 
 ## Ideas pendientes
 

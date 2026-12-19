@@ -8,7 +8,7 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 
 - **Curva solar.** Calcula la altura del sol cada minuto (algoritmo de la NOAA). Usa el brillo mínimo cuando el sol está por debajo de la elevación de «noche» (−6° por defecto) y el máximo al mediodía solar de cada día, también en invierno. Entre medias sigue una curva ajustable.
 - **Ajuste manual aprendido.** Si mueves el brillo con la curva activa, ese cambio se guarda como corrección sobre toda la curva.
-- **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. Con Mayúsculas + Opción, los pasos son finos.
+- **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en el panel (de 1 a 10 %; por defecto 16 pasos). Con Mayúsculas + Opción, los pasos son finos.
 - **Panel en la barra de menús** con la gráfica del día, la elevación del sol, el amanecer y el ocaso.
 - Vuelve a detectar el monitor al despertar el Mac o al reconectarlo. Opción de abrirse al iniciar sesión.
 

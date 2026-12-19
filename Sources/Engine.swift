@@ -40,6 +40,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var longitude = -4.4214      { didSet { save(longitude, "longitude"); locationChanged() } }
     @Published var keysEnabled = true       { didSet { save(keysEnabled, "keysEnabled"); updateKeys() } }
     @Published var plainFKeys = false       { didSet { save(plainFKeys, "plainFKeys"); updateKeys() } }
+    /// Tamaño del paso de F1/F2, en % de brillo (6,25 = 16 pasos, como el teclado de Apple).
+    @Published var keyStep = 6.25           { didSet { save(keyStep, "keyStep") } }
     @Published var keysPermission = false
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
 
@@ -91,6 +93,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         longitude = d("longitude") ?? longitude
         keysEnabled = b("keysEnabled") ?? keysEnabled
         plainFKeys = b("plainFKeys") ?? plainFKeys
+        keyStep = d("keyStep") ?? keyStep
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -283,7 +286,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func brightnessKey(up: Bool, fine: Bool) {
         Log.write("tecla de brillo: \(up ? "subir" : "bajar")\(fine ? " (fino)" : "")")
-        let step = fine ? 100.0 / 64 : 100.0 / 16
+        let base = min(25, max(1, keyStep))
+        let step = fine ? max(1, base / 4) : base
         let current = (brightness / step).rounded()
         let next = min(100, max(0, (current + (up ? 1 : -1)) * step))
         userSetBrightness(next)

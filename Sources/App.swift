@@ -131,6 +131,15 @@ struct SettingsView: View {
                         Button("Abrir Privacidad y seguridad") { engine.requestKeysPermission() }.controlSize(.small)
                     }
                 }
+                Picker("Paso de cada pulsación", selection: $engine.keyStep) {
+                    Text("1 %").tag(1.0)
+                    Text("2 %").tag(2.0)
+                    Text("3 %").tag(3.0)
+                    Text("4 %").tag(4.0)
+                    Text("5 %").tag(5.0)
+                    Text("6 % (16 pasos)").tag(6.25)
+                    Text("10 %").tag(10.0)
+                }
                 Toggle("Usar F1/F2 como teclas de función (no necesita permisos)", isOn: $engine.plainFKeys)
                 Text("Actívalo si tienes marcado «Usar F1, F2, etc. como teclas de función estándar» en Ajustes › Teclado.")
                     .font(.caption2).foregroundStyle(.secondary)
