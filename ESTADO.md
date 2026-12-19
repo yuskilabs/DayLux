@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 19/12/2026 · versión instalada: **1.3**
+Última actualización: 19/12/2026 · versión instalada: **1.4**
 
 ## Qué es
 
@@ -16,6 +16,8 @@ App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC
 2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y copiar el zip al Mac en `~/Downloads/Apps/BrilloSolar-build/`.
 3. En el Mac: doble clic en `Instalar.command` (desde el Finder, con control del ordenador). Cierra la app, la instala en /Applications sin cuarentena y la abre.
 4. Registro de la app: `~/Library/Logs/BrilloSolar.log` (hay acceso de lectura a `~/Library/Logs`). `Diagnostico.command` lo copia a la carpeta.
+
+Autoinstalación (1.4): si en el panel está activado «Instalar versiones nuevas automáticamente», la app vigila esa carpeta y, al aparecer un zip de versión mayor firmado con el mismo certificado, se cierra, se copia a Aplicaciones y se vuelve a abrir (registro en `install.log`). macOS pide una vez permiso a BrilloSolar para Descargas. Un LaunchAgent con bash no sirve: macOS le niega Descargas sin preguntar. Alejandro la activa cuando pide cambios; si está desactivada, se usa `Instalar.command`. Los `.command` cierran su ventana de Terminal al terminar.
 
 Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeeper.command`, `Diagnostico.command` y la última versión.
 
@@ -65,6 +67,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - 1.2.2: igual, instalada con Gatekeeper («Abrir igualmente»): aquí empezó a funcionar.
 - 1.2.3: arreglo de la doble pulsación.
 - 1.3: ajuste en el panel para el tamaño del paso de F1/F2.
+- 1.4: autoinstalación desde la carpeta de Descargas, con interruptor en el panel (desactivada por defecto).
 
 ## Ideas pendientes
 

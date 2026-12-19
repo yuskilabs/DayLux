@@ -37,6 +37,8 @@ La app se firma con un certificado propio y estable (secretos `SIGN_P12` y `SIGN
 
 ## Instalación
 
+Con «Instalar versiones nuevas automáticamente» activado en el panel, la app vigila esa carpeta e instala sola cualquier versión mayor firmada con el mismo certificado (pide permiso para Descargas la primera vez).
+
 El zip de cada versión se publica en la rama `app`. En el Mac se deja en `~/Downloads/Apps/BrilloSolar-build/` junto a `Instalar.command` (instalación normal), `Gatekeeper.command` (instalación con «Abrir igualmente») y `Diagnostico.command` (copia el registro).
 
 ## Diagnóstico
