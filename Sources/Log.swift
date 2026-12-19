@@ -1,0 +1,30 @@
+import Foundation
+
+/// Registro sencillo en ~/Library/Logs/BrilloSolar.log (para diagnosticar las teclas y el DDC).
+enum Log {
+    static let url = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs/BrilloSolar.log")
+    private static let queue = DispatchQueue(label: "brillosolar.log")
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"; return f
+    }()
+
+    static func write(_ message: String) {
+        let line = "\(formatter.string(from: Date()))  \(message)\n"
+        queue.async {
+            let fm = FileManager.default
+            if let attrs = try? fm.attributesOfItem(atPath: url.path),
+               let size = attrs[.size] as? Int, size > 500_000 {
+                try? fm.removeItem(at: url)
+            }
+            if !fm.fileExists(atPath: url.path) {
+                fm.createFile(atPath: url.path, contents: nil)
+            }
+            if let h = try? FileHandle(forWritingTo: url) {
+                h.seekToEndOfFile()
+                h.write(line.data(using: .utf8)!)
+                try? h.close()
+            }
+        }
+    }
+}

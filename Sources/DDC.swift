@@ -1,0 +1,152 @@
+import Foundation
+import IOKit
+
+/// Comunicación DDC/CI de bajo nivel (Apple Silicon, puerto Thunderbolt/USB-C/DisplayPort).
+enum DDC {
+    static let chipAddress: UInt32 = 0x37
+    static let dataAddress: UInt32 = 0x51
+    static let vcpBrightness: UInt8 = 0x10
+
+    /// Servicios AV de todas las pantallas externas conectadas.
+    static func externalServices() -> [IOAVService] {
+        var result: [IOAVService] = []
+        var iterator = io_iterator_t()
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("DCPAVServiceProxy"), &iterator) == KERN_SUCCESS else {
+            return []
+        }
+        defer { IOObjectRelease(iterator) }
+        while true {
+            let entry = IOIteratorNext(iterator)
+            if entry == 0 { break }
+            defer { IOObjectRelease(entry) }
+            let loc = IORegistryEntryCreateCFProperty(entry, "Location" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? String
+            guard loc == "External" else { continue }
+            if let svc = IOAVServiceCreateWithService(kCFAllocatorDefault, entry) {
+                result.append(svc)
+            }
+        }
+        return result
+    }
+
+    private static func checksum(_ initial: UInt8, _ bytes: ArraySlice<UInt8>) -> UInt8 {
+        bytes.reduce(initial, ^)
+    }
+
+    private static func send(_ service: IOAVService, _ packet: [UInt8]) -> Bool {
+        var buf = packet
+        let r = buf.withUnsafeMutableBytes { ptr -> IOReturn in
+            IOAVServiceWriteI2C(service, chipAddress, dataAddress, ptr.baseAddress!, UInt32(ptr.count))
+        }
+        return r == kIOReturnSuccess
+    }
+
+    /// Escribe un valor VCP (p. ej. 0x10 = brillo).
+    @discardableResult
+    static func write(_ service: IOAVService, vcp: UInt8, value: UInt16) -> Bool {
+        var packet: [UInt8] = [0x84, 0x03, vcp, UInt8(value >> 8), UInt8(value & 0xFF)]
+        packet.append(checksum(0x6E ^ 0x51, packet[...]))
+        var ok = false
+        for _ in 0..<2 {            // dos ciclos de escritura, como hace MonitorControl
+            usleep(10_000)
+            if send(service, packet) { ok = true }
+        }
+        return ok
+    }
+
+    /// Lee un valor VCP. Devuelve (actual, máximo) o nil si el monitor no responde.
+    static func read(_ service: IOAVService, vcp: UInt8) -> (current: Int, max: Int)? {
+        var packet: [UInt8] = [0x82, 0x01, vcp]
+        packet.append(checksum(0x6E ^ 0x51, packet[...]))
+        for _ in 0..<4 {
+            usleep(10_000)
+            guard send(service, packet) else { usleep(20_000); continue }
+            usleep(50_000)
+            var reply = [UInt8](repeating: 0, count: 11)
+            let r = reply.withUnsafeMutableBytes { ptr -> IOReturn in
+                IOAVServiceReadI2C(service, chipAddress, 0, ptr.baseAddress!, UInt32(ptr.count))
+            }
+            if r == kIOReturnSuccess,
+               reply[10] == checksum(0x50, reply[0..<10]),
+               reply[4] == vcp, reply[3] == 0 {
+                let maxV = Int(reply[6]) << 8 | Int(reply[7])
+                let cur = Int(reply[8]) << 8 | Int(reply[9])
+                return (cur, maxV)
+            }
+            usleep(20_000)
+        }
+        return nil
+    }
+}
+
+/// Envía el brillo al monitor en un hilo aparte, con transición suave opcional.
+final class DisplayController {
+    private let queue = DispatchQueue(label: "brillosolar.ddc", qos: .userInitiated)
+    private let lock = NSLock()
+    private var services: [IOAVService] = []
+    private var current: Int?          // último valor escrito (0-100)
+    private var target: Int?
+    private var smooth = false
+    private var running = false
+    private var rawMax = 400           // escala DDC del monitor (PA32QCV: 400)
+
+    func setRawMax(_ v: Int) {
+        lock.lock(); rawMax = max(1, v); lock.unlock()
+    }
+
+    /// Busca monitores externos. completion(encontrado, brillo actual 0-100, máximo informado por el monitor)
+    func discover(completion: @escaping (Bool, Int?, Int?) -> Void) {
+        queue.async {
+            let all = DDC.externalServices()
+            var responding: [IOAVService] = []
+            var reading: (current: Int, max: Int)?
+            for s in all {
+                if let r = DDC.read(s, vcp: DDC.vcpBrightness) {
+                    responding.append(s)
+                    if reading == nil { reading = r }
+                }
+            }
+            self.lock.lock()
+            // Si ninguno responde a la lectura, probamos a escribir igualmente en todos.
+            self.services = responding.isEmpty ? all : responding
+            let scale = self.rawMax
+            if let r = reading { self.current = Int((Double(r.current) / Double(scale) * 100).rounded()) }
+            let cur = self.current
+            self.lock.unlock()
+            DispatchQueue.main.async { completion(!all.isEmpty, reading == nil ? nil : cur, reading?.max) }
+        }
+    }
+
+    /// Pide un brillo (0-100). Si llegan peticiones nuevas mientras se aplica, se usa la última.
+    func set(_ value: Int, smooth: Bool) {
+        lock.lock()
+        target = min(100, max(0, value))
+        self.smooth = smooth
+        let start = !running
+        running = true
+        lock.unlock()
+        if start { queue.async { self.loop() } }
+    }
+
+    private func loop() {
+        while true {
+            lock.lock()
+            guard let t = target else { running = false; lock.unlock(); return }
+            let cur = current ?? t
+            let isSmooth = smooth
+            let svcs = services
+            let scale = rawMax
+            lock.unlock()
+
+            let next = (isSmooth && abs(t - cur) > 1) ? cur + (t > cur ? 1 : -1) : t
+            let raw = UInt16(min(Double(scale), (Double(next) / 100 * Double(scale)).rounded()))
+            for s in svcs { DDC.write(s, vcp: DDC.vcpBrightness, value: raw) }
+
+            lock.lock()
+            current = next
+            if next == target { target = nil }
+            lock.unlock()
+            if isSmooth { usleep(70_000) }
+        }
+    }
+}

@@ -1,0 +1,54 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Importar el certificado de firma
+        env:
+          SIGN_P12: ${{ secrets.SIGN_P12 }}
+          SIGN_P12_PASSWORD: ${{ secrets.SIGN_P12_PASSWORD }}
+        run: |
+          if [ -z "$SIGN_P12" ]; then
+            echo "::warning::Sin certificado (secreto SIGN_P12): se firma ad hoc y el permiso de teclas se perderá en cada versión."
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/firma.keychain-db"
+          security create-keychain -p temporal "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p temporal "$KC"
+          echo "$SIGN_P12" | base64 --decode > "$RUNNER_TEMP/firma.p12"
+          security import "$RUNNER_TEMP/firma.p12" -k "$KC" -P "$SIGN_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k temporal "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain assets/firma-brillosolar.cer.pem
+          security find-identity -p codesigning
+          echo "SIGN_IDENTITY=BrilloSolar Yuskilabs" >> "$GITHUB_ENV"
+
+      - name: Compilar
+        run: |
+          swiftc --version
+          bash build.sh
+
+      - name: Comprobar la firma
+        run: |
+          codesign --verify --verbose build/BrilloSolar.app
+          codesign -d -r- build/BrilloSolar.app
+
+      - name: Empaquetar
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
+          cd build && ditto -c -k --keepParent BrilloSolar.app "BrilloSolar_v${VERSION}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BrilloSolar
+          path: build/BrilloSolar_v*.zip
+          retention-days: 30
