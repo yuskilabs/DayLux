@@ -9,25 +9,25 @@ def lerp(a,b,t): return tuple(int(a[i]+(b[i]-a[i])*t) for i in range(len(a)))
 def bar_icon(scale, color, filled=True):
     W,H=22,18; k=scale*S
     im=Image.new('RGBA',(W*k,H*k),(0,0,0,0)); d=ImageDraw.Draw(im)
-    cx,cy,r=11,2.2,8.6
+    cx,cy,r=11,2.6,7.2
     def P(x,y): return (x*k,(H-y)*k)
-    lw=1.5*k; sa=60; gap=56
+    lw=1.9*k; sa=62; gap=84
     box=[P(cx-r,cy+r),P(cx+r,cy-r)]
     for a0,a1 in ((180,sa+gap/2),(sa-gap/2,0)):
         d.arc(box,360-a0,360-a1,fill=color,width=int(lw))
         for a in (a0,a1):
-            p=P(cx+(r-0.75)*math.cos(math.radians(a)),cy+(r-0.75)*math.sin(math.radians(a)))
+            p=P(cx+(r-0.95)*math.cos(math.radians(a)),cy+(r-0.95)*math.sin(math.radians(a)))
             d.ellipse([p[0]-lw/2,p[1]-lw/2,p[0]+lw/2,p[1]+lw/2],fill=color)
-    sx,sy=cx+(r-0.75)*math.cos(math.radians(sa)),cy+(r-0.75)*math.sin(math.radians(sa))
-    sr=2.3
+    sx,sy=cx+(r-0.95)*math.cos(math.radians(sa)),cy+(r-0.95)*math.sin(math.radians(sa))
+    sr=3.0
     a_,b_=P(sx-sr,sy+sr),P(sx+sr,sy-sr)
     if filled: d.ellipse([a_,b_],fill=color)
-    else: d.ellipse([a_,b_],outline=color,width=int(1.2*k))
+    else: d.ellipse([a_,b_],outline=color,width=int(1.5*k))
     for i in range(5):
         ang=math.radians(sa-72+36*i)
-        p0=P(sx+3.7*math.cos(ang),sy+3.7*math.sin(ang)); p1=P(sx+5.1*math.cos(ang),sy+5.1*math.sin(ang))
-        d.line([p0,p1],fill=color,width=int(1.15*k))
-        for p in (p0,p1): d.ellipse([p[0]-0.57*k,p[1]-0.57*k,p[0]+0.57*k,p[1]+0.57*k],fill=color)
+        p0=P(sx+4.6*math.cos(ang),sy+4.6*math.sin(ang)); p1=P(sx+6.2*math.cos(ang),sy+6.2*math.sin(ang))
+        d.line([p0,p1],fill=color,width=int(1.5*k))
+        for p in (p0,p1): d.ellipse([p[0]-0.75*k,p[1]-0.75*k,p[0]+0.75*k,p[1]+0.75*k],fill=color)
     return im.resize((W*scale,H*scale),Image.LANCZOS)
 
 def menubar(dark):
@@ -103,43 +103,38 @@ def mark(size, monitor):
     bbox=im.getbbox(); im=im.crop(bbox)
     return im.resize((im.width//S,im.height//S),Image.LANCZOS)
 
-def banner(dark, transparent=False):
+FONTS={'redondeada':'/home/user/fonts/MPLUSRounded1c.ttf'}
+def banner(dark, transparent=False, font='redondeada'):
     H=300; bg=(0,0,0,0) if transparent else ((14,16,24,255) if dark else (255,255,255,255))
     text=(245,246,250) if dark else (24,26,34)
     mon=(242,243,247) if dark else (34,38,50)
     lg=mark(330,mon); lg=lg.resize((int(lg.width*230/lg.height),230),Image.LANCZOS)
-    fB=ImageFont.truetype('/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf',150)
-    fS=ImageFont.truetype('/usr/share/fonts/opentype/inter/InterDisplay-Medium.otf',150)
+    f=ImageFont.truetype(FONTS[font],156)
     tmp=ImageDraw.Draw(Image.new('RGB',(10,10)))
-    wB=tmp.textlength('Brillo',font=fB); wS=tmp.textlength('Solar',font=fS)
-    W=int(60+lg.width+50+wB+wS+70)
+    wB=tmp.textlength('Brillo',font=f); wS=tmp.textlength('Solar',font=f)
+    l,t,r,btm=f.getbbox('BrilloSolar')        # tinta real (sin descendentes)
+    gapx=46
+    W=int(60+lg.width+gapx+wB+wS+70)
     im=Image.new('RGBA',(W,H),bg)
-    im.alpha_composite(lg,(60,(H-lg.height)//2))
+    ly=(H-lg.height)//2
+    im.alpha_composite(lg,(60,ly))
     d=ImageDraw.Draw(im)
-    x=60+lg.width+50
-    asc,desc=fB.getmetrics(); y=(H-(asc+desc))//2-6
-    d.text((x,y),'Brillo',font=fB,fill=text)
-    # «Solar» con degradado ámbar-naranja
-    mask=Image.new('L',(int(wS)+10,asc+desc+10),0); ImageDraw.Draw(mask).text((0,0),'Solar',font=fS,fill=255)
+    x=60+lg.width+gapx
+    y=int(H/2-(t+btm)/2)                       # centro de la tinta = centro del logo
+    d.text((x,y),'Brillo',font=f,fill=text)
+    mask=Image.new('L',(int(wS)+10,H),0); ImageDraw.Draw(mask).text((0,y),'Solar',font=f,fill=255)
     grad=Image.new('RGBA',mask.size)
     for i in range(mask.width):
         c=lerp((255,190,50),(255,128,30),i/mask.width)
         ImageDraw.Draw(grad).line([(i,0),(i,mask.height)],fill=c+(255,))
-    im.paste(grad,(int(x+wB),y),mask)
+    im.paste(grad,(int(x+wB),0),mask)
     return im
 
-for dark,name in ((False,'claro'),(True,'oscuro')):
-    b=banner(dark); b.save(OUT+f'BrilloSolar-banner-fondo-{name}.png')
-    # versión transparente
-    t=banner(dark); px=t.load()
-    bgc=(14,16,24,255) if dark else (255,255,255,255)
-# transparentes: regenerar sin fondo
-def banner_transp(dark):
-    b=banner(dark); data=b.getdata(); bgc=(14,16,24) if dark else (255,255,255)
-    return b
-mark(512,(242,243,247)).save(OUT+'BrilloSolar-logo-oscuro.png')
-mark(512,(34,38,50)).save(OUT+'BrilloSolar-logo-claro.png')
+import os
+for fn in os.listdir(OUT):
+    if fn.startswith('BrilloSolar-banner'): os.remove(OUT+fn)
+for font in FONTS:
+    for dark,name in ((False,'claro'),(True,'oscuro')):
+        banner(dark,False,font).save(OUT+f'BrilloSolar-banner-{font}-fondo-{name}.png')
+        banner(dark,True,font).save(OUT+f'BrilloSolar-banner-{font}-fondo-{name}-transparente.png')
 print('ok')
-
-for dark,name in ((False,'claro'),(True,'oscuro')):
-    banner(dark,True).save(OUT+f'BrilloSolar-banner-fondo-{name}-transparente.png')
