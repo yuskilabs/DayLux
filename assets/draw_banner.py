@@ -101,40 +101,54 @@ def mark(size, monitor):
     d.polygon([P(475,700),P(549,700),P(565,770),P(459,770)],fill=m)
     d.rounded_rectangle([P(382,768),P(642,798)],radius=15*k,fill=m)
     bbox=im.getbbox(); im=im.crop(bbox)
+    global MARK_TOP, MARK_K
+    MARK_TOP=bbox[1]/k; MARK_K=k/S      # para alinear con el monitor
     return im.resize((im.width//S,im.height//S),Image.LANCZOS)
 
-FONTS={'redondeada':'/home/user/fonts/MPLUSRounded1c.ttf'}
-def banner(dark, transparent=False, font='redondeada'):
+FONTS={'brillo':'/home/user/fonts/nunito600.ttf','solar':'/home/user/fonts/nunito900.ttf'}
+SCREEN_TOP, SCREEN_BOTTOM = 425-13, 700+13      # borde exterior de la pantalla del monitor (unidades 1024)
+def banner(dark, transparent=False, guides=False):
     H=300; bg=(0,0,0,0) if transparent else ((14,16,24,255) if dark else (255,255,255,255))
     text=(245,246,250) if dark else (24,26,34)
     mon=(242,243,247) if dark else (34,38,50)
-    lg=mark(330,mon); lg=lg.resize((int(lg.width*230/lg.height),230),Image.LANCZOS)
-    f=ImageFont.truetype(FONTS[font],156)
-    tmp=ImageDraw.Draw(Image.new('RGB',(10,10)))
-    wB=tmp.textlength('Brillo',font=f); wS=tmp.textlength('Solar',font=f)
-    l,t,r,btm=f.getbbox('BrilloSolar')        # tinta real (sin descendentes)
-    gapx=46
-    W=int(60+lg.width+gapx+wB+wS+70)
-    im=Image.new('RGBA',(W,H),bg)
+    target_h=230
+    lg=mark(1024,mon)
+    f=target_h/lg.height
+    lg=lg.resize((int(lg.width*f),target_h),Image.LANCZOS)
+    unit=MARK_K*f                                   # px por unidad del diseño de 1024
     ly=(H-lg.height)//2
+    top=ly+(SCREEN_TOP-MARK_TOP)*unit; base=ly+(SCREEN_BOTTOM-MARK_TOP)*unit
+    cap=base-top
+    # tamaño de letra para que la altura de la «B» sea igual a la pantalla del monitor
+    probe=ImageFont.truetype(FONTS['solar'],200); l,t,r,b=probe.getbbox('B'); size=int(200*cap/(b-t))
+    fB=ImageFont.truetype(FONTS['brillo'],size); fS=ImageFont.truetype(FONTS['solar'],size)
+    tmp=ImageDraw.Draw(Image.new('RGB',(10,10)))
+    wB=tmp.textlength('Brillo',font=fB); wS=tmp.textlength('Solar',font=fS)
+    gapx=int(cap*0.42)
+    W=int(60+lg.width+gapx+wB+wS+60)
+    im=Image.new('RGBA',(W,H),bg)
     im.alpha_composite(lg,(60,ly))
     d=ImageDraw.Draw(im)
     x=60+lg.width+gapx
-    y=int(H/2-(t+btm)/2)                       # centro de la tinta = centro del logo
-    d.text((x,y),'Brillo',font=f,fill=text)
-    mask=Image.new('L',(int(wS)+10,H),0); ImageDraw.Draw(mask).text((0,y),'Solar',font=f,fill=255)
+    _,tb,_,bb=fB.getbbox('B'); yB=round(base-bb)
+    d.text((x,yB),'Brillo',font=fB,fill=text)
+    _,ts,_,bs=fS.getbbox('B'); yS=round(base-bs)
+    mask=Image.new('L',(int(wS)+10,H),0); ImageDraw.Draw(mask).text((0,yS),'Solar',font=fS,fill=255)
     grad=Image.new('RGBA',mask.size)
     for i in range(mask.width):
         c=lerp((255,190,50),(255,128,30),i/mask.width)
         ImageDraw.Draw(grad).line([(i,0),(i,mask.height)],fill=c+(255,))
     im.paste(grad,(int(x+wB),0),mask)
+    if guides:
+        for yy in (top,base): d.line([(0,yy),(W,yy)],fill=(255,60,140,255),width=2)
     return im
 
 import os
 for fn in os.listdir(OUT):
     if fn.startswith('BrilloSolar-banner'): os.remove(OUT+fn)
-for font in FONTS:
-    for dark,name in ((False,'claro'),(True,'oscuro')):
-        banner(dark,False,font).save(OUT+f'BrilloSolar-banner-{font}-fondo-{name}.png')
-        banner(dark,True,font).save(OUT+f'BrilloSolar-banner-{font}-fondo-{name}-transparente.png')
+for dark,name in ((False,'claro'),(True,'oscuro')):
+    banner(dark).save(OUT+f'BrilloSolar-banner-fondo-{name}.png')
+    banner(dark,True).save(OUT+f'BrilloSolar-banner-fondo-{name}-transparente.png')
+g=banner(False,False,True); g2=banner(True,False,True)
+sheet=Image.new('RGBA',(g.width,g.height*2)); sheet.paste(g,(0,0)); sheet.paste(g2,(0,g.height)); sheet.save(OUT+'banner-guias-alineacion.png')
 print('ok')

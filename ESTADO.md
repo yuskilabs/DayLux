@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 20/12/2026 · última versión: **1.7.1**
+Última actualización: 20/12/2026 · última versión: **1.7.2**
 
 ## Qué es
 
@@ -74,6 +74,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 1.6: quitada la autoinstalación (y el permiso de Descargas). Entrega por el chat.
 - 1.7: icono de barra propio (arco solar con el sol pasado el mediodía; relleno en automático, hueco en manual), cabecera con icono y nombre en el panel, ajustes sin desplazamiento. Banners en `assets/banner-claro.png` y `assets/banner-oscuro.png` (script `assets/draw_banner.py`).
 - 1.7.1: icono de barra con arco más pequeño, sol más grande y trazo más grueso. Banner con letra redondeada tipo Helvetica Rounded Bold (M PLUS Rounded 1c ExtraBold, libre) y texto centrado con el logo.
+- 1.7.2: banner definitivo (Nunito: «Brillo» 600, «Solar» 900 con degradado ámbar; altura de la B = pantalla del monitor del logo, línea base en su borde inferior). El panel muestra el banner arriba, versión clara u oscura según el modo del sistema.
 
 ## Ideas pendientes
 

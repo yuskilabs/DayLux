@@ -22,6 +22,7 @@ swiftc -O -parse-as-library \
 
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp assets/banner-claro.png assets/banner-oscuro.png "$APP/Contents/Resources/"
 # Firma: con el certificado estable si está disponible (SIGN_IDENTITY), si no, ad hoc.
 if [ -n "${SIGN_IDENTITY:-}" ]; then
   codesign --force --sign "$SIGN_IDENTITY" --identifier com.yuskilabs.brillosolar "$APP"

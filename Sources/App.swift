@@ -42,20 +42,12 @@ struct PanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 36, height: 36)
-                VStack(alignment: .leading, spacing: 1) {
-                    (Text("Brillo").foregroundColor(.primary)
-                     + Text("Solar").foregroundColor(Color(red: 1.0, green: 0.62, blue: 0.16)))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                    HStack(spacing: 5) {
-                        Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 7, height: 7)
-                        Text(engine.status).font(.caption).foregroundStyle(.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                Banner().frame(height: 34)
+                HStack(spacing: 5) {
+                    Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 7, height: 7)
+                    Text(engine.status).font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
             }
 
             Divider()
@@ -131,6 +123,28 @@ struct PanelView: View {
     private func dayFraction() -> Double {
         let start = Calendar.current.startOfDay(for: Date())
         return Date().timeIntervalSince(start) / 86400
+    }
+}
+
+// MARK: - Banner (versión clara u oscura según el modo del sistema)
+
+struct Banner: View {
+    @Environment(\.colorScheme) private var scheme
+
+    private static func load(_ name: String) -> NSImage? {
+        Bundle.main.url(forResource: name, withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+    }
+    private static let light = load("banner-claro")    // para fondo claro
+    private static let dark = load("banner-oscuro")    // para fondo oscuro
+
+    var body: some View {
+        if let img = scheme == .dark ? Self.dark : Self.light {
+            Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("BrilloSolar")
+        } else {
+            Text("BrilloSolar").font(.system(size: 20, weight: .bold, design: .rounded))
+        }
     }
 }
 
