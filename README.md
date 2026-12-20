@@ -1,7 +1,6 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-oscuro.png">
-  <img src="assets/banner-claro.png" alt="BrilloSolar" width="480">
-</picture>
+<p align="center">
+  <img src="assets/banner-readme.png" alt="BrilloSolar: ajusta el brillo de tu monitor según el sol" width="100%">
+</p>
 
 # BrilloSolar
 
