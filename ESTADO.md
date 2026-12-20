@@ -6,14 +6,14 @@
 
 App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC/CI** el brillo del monitor **ASUS ProArt PA32QCV** siguiendo una curva según la posición del sol, al estilo del modo Location de Lunar. Además, F1/F2 del teclado controlan el brillo del monitor.
 
-- Repositorio: `yuskilabs/brillosolar` (público). Identificador: `com.yuskilabs.daylux` desde la 2.0 (antes `com.yuskilabs.brillosolar`; la 2.0 trae sus ajustes la primera vez).
+- Repositorio: `yuskilabs/DayLux` (público; antes `yuskilabs/brillosolar`, GitHub redirige). Identificador: `com.yuskilabs.daylux` desde la 2.0 (antes `com.yuskilabs.brillosolar`; la 2.0 trae sus ajustes la primera vez).
 - Mac: Apple Silicon, **macOS 27.3**, Magic Keyboard con Touch ID y teclado numérico, ratón Logitech G502 X.
 - Monitor por Thunderbolt/USB-C. **Escala DDC de brillo 0–400** (el monitor informa 400). VCP 0x10.
 
 ## Cómo se compila y se entrega (flujo actual, desde el 20/12/2026)
 
 1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`DayLux_vX.Y.Z.zip` + `VERSION.txt`).
-2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`DayLux_vX.Y.Z.zip`).
+2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/DayLux` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`DayLux_vX.Y.Z.zip`).
 3. Alejandro lo descomprime y sustituye la app en Aplicaciones él mismo.
 4. **No se escribe nada en el Mac de Alejandro**: ni la carpeta `~/Downloads/Apps/BrilloSolar-build` ni los `.command` (Instalar, Gatekeeper, Diagnostico) se usan ya.
 5. Si tras instalar una versión desde el zip dejan de funcionar F1/F2, Alejandro lo dirá y se revisa. Recordatorio: en macOS 27.3 la app tuvo que abrirse una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respetara el permiso de Monitorización de entrada; un zip descargado lleva cuarentena y puede volver a pedirlo.
