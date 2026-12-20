@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 20/12/2026 · última versión: **1.6**
+Última actualización: 20/12/2026 · última versión: **1.7**
 
 ## Qué es
 
@@ -72,6 +72,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 1.4.2: los ajustes no se veían al desplegarlos (ScrollView sin altura fija en MenuBarExtra); ahora tienen altura fija de 440.
 - 1.5: brillo con resolución DDC completa (pasos de 1/4 de punto en el PA32QCV, recálculo cada 15 s, transición suave a 50 ms por escritura); curva con escala logarítmica de 0,05 a 5; la autoinstalación borra los zips antiguos y deja la versión actual y la anterior.
 - 1.6: quitada la autoinstalación (y el permiso de Descargas). Entrega por el chat.
+- 1.7: icono de barra propio (arco solar con el sol pasado el mediodía; relleno en automático, hueco en manual), cabecera con icono y nombre en el panel, ajustes sin desplazamiento. Banners en `assets/banner-claro.png` y `assets/banner-oscuro.png` (script `assets/draw_banner.py`).
 
 ## Ideas pendientes
 

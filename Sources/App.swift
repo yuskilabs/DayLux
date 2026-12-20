@@ -25,7 +25,7 @@ struct BrilloSolarApp: App {
         MenuBarExtra {
             PanelView().environmentObject(engine)
         } label: {
-            Image(systemName: engine.autoMode ? "sun.max.fill" : "sun.max")
+            Image(nsImage: engine.autoMode ? MenuBarIcon.filled : MenuBarIcon.outline)
         }
         .menuBarExtraStyle(.window)
     }
@@ -42,12 +42,23 @@ struct PanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Brillo del monitor").font(.headline)
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    (Text("Brillo").foregroundColor(.primary)
+                     + Text("Solar").foregroundColor(Color(red: 1.0, green: 0.62, blue: 0.16)))
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                    HStack(spacing: 5) {
+                        Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 7, height: 7)
+                        Text(engine.status).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
-                Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 8, height: 8)
             }
-            Text(engine.status).font(.caption).foregroundStyle(.secondary)
+
+            Divider()
 
             HStack {
                 Image(systemName: "sun.min")
@@ -101,10 +112,7 @@ struct PanelView: View {
             .buttonStyle(.plain)
 
             if engine.showSettings {
-                ScrollView {
-                    SettingsView().padding(.trailing, 4)
-                }
-                .frame(height: 440)   // en el panel de la barra, un ScrollView sin altura fija se queda en 0
+                SettingsView()   // sin desplazamiento: el panel crece hacia abajo
             }
 
             Divider()
