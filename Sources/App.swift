@@ -57,6 +57,17 @@ struct PanelView: View {
                     Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 7, height: 7)
                     Text(engine.status).font(.caption).foregroundStyle(.secondary)
                 }
+                if let warning = engine.ddcWarning {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Text(warning).font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button("Reintentar") { engine.rediscover() }.controlSize(.small)
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
+                }
             }
 
             Divider()
@@ -278,6 +289,19 @@ struct SettingsView: View {
             Divider()
 
             Toggle("Abrir al iniciar sesión", isOn: $engine.launchAtLogin)
+
+            Divider()
+
+            Text("Copia de seguridad").font(.callout.weight(.medium))
+            HStack {
+                Button("Exportar ajustes…") { DispatchQueue.main.async { engine.exportSettings() } }
+                    .frame(maxWidth: .infinity)
+                Button("Importar ajustes…") { DispatchQueue.main.async { engine.importSettings() } }
+                    .frame(maxWidth: .infinity)
+            }
+            Text("Guarda en un archivo la curva, los atajos y el resto de ajustes, o cárgalos desde uno.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .font(.callout)
     }

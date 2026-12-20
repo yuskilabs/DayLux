@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import CoreLocation
 import ServiceManagement
+import UniformTypeIdentifiers
 
 /// Lógica principal: calcula el brillo según el sol y lo envía al monitor.
 final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -19,6 +20,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var brightness: Double = 50
     @Published var connected = false
     @Published var status = "Buscando monitor…"
+    /// Aviso discreto en el panel cuando el monitor no responde por DDC (nil = todo bien).
+    @Published var ddcWarning: String?
+    private var healthTimer: Timer?
+    private var healthFailures = 0
+    private var writeFailures = 0
+    private var screensAsleep = false
     @Published var reportedMax: Int?
     @Published var elevation: Double = 0
     @Published var day = Solar.DayInfo(noonElevation: 0, sunrise: nil, sunset: nil)
@@ -75,11 +82,17 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         defaults.removeObject(forKey: "autoUpdate")   // ajuste de la 1.4-1.5, ya sin uso
 
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
+        healthTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.checkHealth() }
+        display.onWriteResult = { [weak self] ok in self?.writeResult(ok) }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
         }
+        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.screensAsleep = true
+        }
         ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.screensAsleep = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.rediscover() }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -304,18 +317,131 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             Log.write("monitor: encontrado=\(found) brillo=\(current.map(String.init) ?? "sin lectura") máx=\(reported.map(String.init) ?? "-")")
             self.updateKeys()
             self.reportedMax = reported
+            self.healthFailures = 0
+            self.writeFailures = 0
             if !found {
                 self.status = "No se detecta ningún monitor externo"
+                self.setWarning("No se detecta el monitor. Comprueba que está encendido y conectado.")
             } else if current == nil {
                 self.status = "Monitor detectado (sin lectura DDC)"
+                self.setWarning("El monitor no responde por DDC/CI. Comprueba que DDC/CI está activado en su menú.")
             } else {
                 self.status = "Conectado por DDC/CI"
+                self.setWarning(nil)
             }
             if let c = current, !self.autoMode { self.brightness = Double(c) }
             self.lastSent = nil
             self.recomputeDay()
             self.apply(force: true)
         }
+    }
+
+    // MARK: Aviso de DDC
+    private func setWarning(_ text: String?) {
+        guard text != ddcWarning else { return }
+        ddcWarning = text
+        Log.write(text.map { "aviso DDC: \($0)" } ?? "aviso DDC: resuelto")
+    }
+
+    /// Cada minuto: si hay aviso, vuelve a buscar el monitor; si no, comprueba que sigue respondiendo.
+    /// Con las pantallas en reposo no se comprueba (el monitor no contesta y no es un fallo).
+    private func checkHealth() {
+        guard !screensAsleep else { return }
+        if ddcWarning != nil { rediscover(); return }
+        guard connected else { return }
+        display.check { [weak self] ok in
+            guard let self, !self.screensAsleep else { return }
+            if ok {
+                self.healthFailures = 0
+            } else {
+                self.healthFailures += 1
+                if self.healthFailures >= 2 {
+                    self.setWarning("El monitor ha dejado de responder por DDC/CI. Se reintentará cada minuto.")
+                }
+            }
+        }
+    }
+
+    private func writeResult(_ ok: Bool) {
+        guard !screensAsleep, connected else { return }
+        if ok {
+            writeFailures = 0
+        } else {
+            writeFailures += 1
+            if writeFailures >= 3 {
+                setWarning("El monitor no acepta los cambios de brillo por DDC/CI. Se reintentará cada minuto.")
+            }
+        }
+    }
+
+    // MARK: Exportar e importar ajustes
+    func exportSettings() {
+        let backup = SettingsBackup(
+            app: "DayLux",
+            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            exported: Date(),
+            curve: curve, presets: presets, darkElevation: darkElevation, manualOffset: manualOffset,
+            autoMode: autoMode, smoothTransitions: smoothTransitions, ddcMax: ddcMax,
+            useSystemLocation: useSystemLocation, latitude: latitude, longitude: longitude,
+            keysEnabled: keysEnabled, plainFKeys: plainFKeys, keyStep: keyStep,
+            learnFromAdjustments: learnFromAdjustments, showPercent: showPercent)
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        let panel = NSSavePanel()
+        panel.title = "Exportar ajustes de DayLux"
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "DayLux-ajustes-\(f.string(from: Date())).json"
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            enc.dateEncodingStrategy = .iso8601
+            try enc.encode(backup).write(to: url, options: .atomic)
+            Log.write("ajustes exportados a \(url.lastPathComponent)")
+        } catch {
+            alert("No se pudieron exportar los ajustes", error.localizedDescription)
+        }
+    }
+
+    func importSettings() {
+        let panel = NSOpenPanel()
+        panel.title = "Importar ajustes de DayLux"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: url),
+              let b = try? dec.decode(SettingsBackup.self, from: data), b.app == "DayLux" else {
+            alert("No es un archivo de ajustes de DayLux", "Elige un archivo creado con «Exportar ajustes…».")
+            return
+        }
+        if let v = b.curve { curve = v }
+        if let v = b.presets, v.count == 3 { presets = v }
+        if let v = b.darkElevation { darkElevation = v }
+        if let v = b.manualOffset { manualOffset = v }
+        if let v = b.smoothTransitions { smoothTransitions = v }
+        if let v = b.ddcMax, v > 0 { ddcMax = v }
+        if let v = b.useSystemLocation { useSystemLocation = v }
+        if let v = b.latitude, !useSystemLocation { latitude = v }
+        if let v = b.longitude, !useSystemLocation { longitude = v }
+        if let v = b.keysEnabled { keysEnabled = v }
+        if let v = b.plainFKeys { plainFKeys = v }
+        if let v = b.keyStep { keyStep = v }
+        if let v = b.learnFromAdjustments { learnFromAdjustments = v }
+        if let v = b.showPercent { showPercent = v }
+        if let v = b.autoMode { autoMode = v }
+        Log.write("ajustes importados de \(url.lastPathComponent)")
+        alert("Ajustes importados", "Se han cargado la curva, los atajos y los ajustes de «\(url.lastPathComponent)».")
+    }
+
+    private func alert(_ title: String, _ text: String) {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
     }
 
     // MARK: Ubicación
@@ -356,7 +482,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func setupKeys() {
         MediaKeyTap.shared.handler = { [weak self] up, fine in self?.brightnessKey(up: up, fine: fine) }
-        MediaKeyTap.shared.startDiagnosticMonitor()
         HIDKeys.shared.standardFunctionKeys = plainFKeys
         HIDKeys.shared.start()
         Log.write("teclas: activadas=\(keysEnabled) F1F2=\(plainFKeys) postEvent=\(CGPreflightPostEventAccess()) listen=\(CGPreflightListenEventAccess())")
@@ -401,7 +526,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func brightnessKey(up: Bool, fine: Bool) {
-        Log.write("tecla de brillo: \(up ? "subir" : "bajar")\(fine ? " (fino)" : "")")
         let base = min(25, max(1, keyStep))
         let step = fine ? max(1, base / 4) : base
         let current = (brightness / step).rounded()
@@ -418,4 +542,26 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             NSLog("DayLux: no se pudo cambiar el arranque al iniciar sesión: \(error)")
         }
     }
+}
+
+/// Copia de seguridad de los ajustes (archivo .json). Todo opcional para que sirvan archivos de otras versiones.
+struct SettingsBackup: Codable {
+    var app: String
+    var version: String?
+    var exported: Date?
+    var curve: BrightnessCurve?
+    var presets: [BrightnessPreset]?
+    var darkElevation: Double?
+    var manualOffset: Double?
+    var autoMode: Bool?
+    var smoothTransitions: Bool?
+    var ddcMax: Int?
+    var useSystemLocation: Bool?
+    var latitude: Double?
+    var longitude: Double?
+    var keysEnabled: Bool?
+    var plainFKeys: Bool?
+    var keyStep: Double?
+    var learnFromAdjustments: Bool?
+    var showPercent: Bool?
 }

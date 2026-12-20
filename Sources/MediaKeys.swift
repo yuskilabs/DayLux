@@ -24,7 +24,6 @@ final class MediaKeyTap {
     private(set) var listenOnly = false
     private var listenRequested = false
     private var lastStartLogged: Bool?
-    private var monitor: Any?
 
     static func hasPermission() -> Bool { CGPreflightPostEventAccess() || CGPreflightListenEventAccess() }
     static func requestPermission() {
@@ -67,18 +66,6 @@ final class MediaKeyTap {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tapRef, enable: true)
         return true
-    }
-
-    /// Monitor pasivo, solo para el registro: muestra si las teclas multimedia llegan a la app.
-    func startDiagnosticMonitor() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: .systemDefined) { ev in
-            guard ev.subtype.rawValue == 8 else { return }
-            let code = (ev.data1 & 0xFFFF0000) >> 16
-            let state = (ev.data1 & 0xFF00) >> 8
-            Log.write("monitor pasivo: tecla multimedia código=\(code) estado=0x\(String(state, radix: 16))")
-        }
-        Log.write("monitor pasivo: \(monitor == nil ? "no disponible" : "activo")")
     }
 
     private var lastDispatch = Date.distantPast
@@ -131,7 +118,6 @@ private func hotKeyCallback(_ next: EventHandlerCallRef?, _ event: EventRef?, _ 
     var hk = EventHotKeyID()
     GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                       nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
-    Log.write("atajo F1/F2 recibido id=\(hk.id)")
     let up = hk.id == 2 || hk.id == 4
     let fine = hk.id >= 3
     DispatchQueue.main.async { MediaKeyTap.shared.dispatch(up: up, fine: fine, source: "atajo") }
@@ -152,7 +138,6 @@ private func mediaKeyCallback(proxy: CGEventTapProxy, type: CGEventType, event: 
     guard type.rawValue == 14, let ns = NSEvent(cgEvent: event) else { return pass }
     let data1 = ns.data1
     let keyCode = (data1 & 0xFFFF0000) >> 16
-    if ns.subtype.rawValue != 7 { Log.write("event tap: sysdefined subtipo=\(ns.subtype.rawValue) código=\(keyCode) data1=0x\(String(data1, radix: 16)) activo=\(keys.active)") }
     guard keys.active, ns.subtype.rawValue == 8 else { return pass }
     guard keyCode == 2 || keyCode == 3 else { return pass }   // 2 = brillo +, 3 = brillo −
     let state = (data1 & 0xFF00) >> 8

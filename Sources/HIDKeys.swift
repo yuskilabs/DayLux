@@ -64,7 +64,6 @@ private func hidValueCallback(_ context: UnsafeMutableRawPointer?, _ result: IOR
     else if page == 0x0C && usage == 0x6F { up = true }                      // brillo +
     guard let isUp = up else { return }
 
-    Log.write("HID: página=0x\(String(page, radix: 16)) uso=0x\(String(usage, radix: 16)) valor=\(v) fn=\(hid.fnDown)")
     guard v != 0 else { return }
     if fromFKey {
         // Teclado en modo normal: F1/F2 = brillo sin fn. En modo estándar: con fn.

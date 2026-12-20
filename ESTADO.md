@@ -1,6 +1,6 @@
 # DayLux (antes BrilloSolar): estado del proyecto
 
-Última actualización: 20/12/2026 · última versión: **2.0.2**
+Última actualización: 20/12/2026 · última versión: **2.1.0**
 
 ## Qué es
 
@@ -56,7 +56,8 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - Ubicación del Mac o coordenadas manuales (Málaga por defecto).
 - F1/F2 con indicador en pantalla. Tamaño del paso elegible en el panel (1, 2, 3, 4, 5, 6,25 o 10 %; por defecto 6,25 % = 16 pasos). Mayúsculas + Opción: paso fino (la cuarta parte, mínimo 1 %).
 - Panel con gráfica del día, elevación del sol, amanecer y ocaso. Abrir al iniciar sesión. Redetección al despertar o reconectar.
-- Icono: diseño del usuario (arco degradado azul a naranja con sol y monitor con barras).
+- Icono: logo DayLux (arco afilado con sol), versión clara y oscura.
+- Aviso de DDC en el panel y copia de seguridad de ajustes en un .json (2.1.0).
 
 ## Historial
 
@@ -79,8 +80,8 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://`. Scripts de la marca en assets/marca/.
 - 2.0.1: vuelven los sliders «Brillo mínimo (noche)» y «Brillo máximo (mediodía)» en Ajustes, conectados a la curva (mueven sus puntos de noche y mediodía y escalan los intermedios en proporción). «Sol a partir del cual es noche» pasa a llamarse «Altura del sol para el brillo de noche», con explicación.
 - 2.0.2: se quitan las URL antiguas brillosolar:// (Alejandro no las usa); solo queda daylux://.
+- 2.1.0: se quita el registro detallado de teclas (cada pulsación HID, event tap, atajo y el monitor pasivo de diagnóstico); quedan solo líneas de arranque y permisos. Aviso en el panel si el monitor no responde por DDC (no detectado, sin lectura, deja de responder en 2 comprobaciones seguidas de cada minuto o 3 escrituras fallidas), con botón «Reintentar» y nueva búsqueda automática cada minuto; no se comprueba con las pantallas en reposo. «Exportar ajustes…» e «Importar ajustes…» en Ajustes › Copia de seguridad (archivo .json con curva, atajos y ajustes; todos los campos opcionales).
 
 ## Ideas pendientes
 
 - Versión simplificada del icono para tamaños pequeños.
-- Quitar el registro detallado de teclas cuando ya no haga falta.

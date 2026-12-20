@@ -90,6 +90,9 @@ final class DisplayController {
     private var smooth = false
     private var running = false
     private var rawMax = 400           // escala DDC del monitor (PA32QCV: 400)
+    private var readable = false       // el monitor respondió a la lectura al buscarlo
+    /// Resultado de cada tanda de escrituras (true si al menos un monitor la aceptó). Se llama en el hilo principal.
+    var onWriteResult: ((Bool) -> Void)?
 
     func setRawMax(_ v: Int) {
         lock.lock(); rawMax = max(1, v); current = nil; lock.unlock()
@@ -116,11 +119,25 @@ final class DisplayController {
             self.lock.lock()
             // Si ninguno responde a la lectura, probamos a escribir igualmente en todos.
             self.services = responding.isEmpty ? all : responding
+            self.readable = !responding.isEmpty
             let scale = self.rawMax
             if let r = reading { self.current = min(scale, max(0, r.current)) }
             let cur = self.current.map { Int((Double($0) / Double(scale) * 100).rounded()) }
             self.lock.unlock()
             DispatchQueue.main.async { completion(!all.isEmpty, reading == nil ? nil : cur, reading?.max) }
+        }
+    }
+
+    /// Comprueba si el monitor sigue respondiendo por DDC (lee el brillo).
+    /// Si el monitor nunca respondió a la lectura, no se puede comprobar así y se da por bueno.
+    func check(completion: @escaping (Bool) -> Void) {
+        queue.async {
+            self.lock.lock(); let svcs = self.services; let canRead = self.readable; self.lock.unlock()
+            let ok: Bool
+            if svcs.isEmpty { ok = false }
+            else if !canRead { ok = true }
+            else { ok = svcs.contains { DDC.read($0, vcp: DDC.vcpBrightness) != nil } }
+            DispatchQueue.main.async { completion(ok) }
         }
     }
 
@@ -150,12 +167,18 @@ final class DisplayController {
             let diff = t - cur
             let step = max(1, abs(diff) / 25)
             let next = (isSmooth && abs(diff) > step) ? cur + (diff > 0 ? step : -step) : t
-            for s in svcs { DDC.write(s, vcp: DDC.vcpBrightness, value: UInt16(max(0, next))) }
+            var wrote = false
+            for s in svcs where DDC.write(s, vcp: DDC.vcpBrightness, value: UInt16(max(0, next))) { wrote = true }
 
             lock.lock()
             current = next
-            if next == target { target = nil }
+            let finished = next == target
+            if finished { target = nil }
             lock.unlock()
+            if finished || !wrote {
+                let ok = wrote
+                DispatchQueue.main.async { self.onWriteResult?(ok) }
+            }
             if isSmooth { usleep(50_000) }
         }
     }

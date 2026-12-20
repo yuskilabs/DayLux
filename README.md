@@ -28,6 +28,8 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
   | `daylux://set?brightness=70` | Fija el brillo (0–100) |
   | `daylux://up` · `daylux://down` | Sube o baja un paso |
   | `daylux://preset/1` | Aplica el atajo 1, 2 o 3 |
+- **Aviso si el monitor no responde.** Cada minuto comprueba que el monitor sigue contestando por DDC/CI. Si no lo encuentra, no contesta o no acepta los cambios de brillo, muestra un aviso en el panel con un botón «Reintentar» y vuelve a buscarlo solo cada minuto. Con las pantallas en reposo no se comprueba.
+- **Copia de seguridad de los ajustes.** En *Ajustes › Copia de seguridad*, «Exportar ajustes…» guarda en un archivo `.json` la curva, los atajos y el resto de ajustes; «Importar ajustes…» los carga desde uno.
 - Vuelve a detectar el monitor al despertar el Mac o al reconectarlo. Opción de abrirse al iniciar sesión.
 
 ## Requisitos
@@ -59,7 +61,7 @@ El zip de cada versión (`DayLux_vX.Y.Z.zip`) se publica en la rama `app`. Se de
 
 ## Diagnóstico
 
-La app escribe un registro en `~/Library/Logs/DayLux.log`.
+La app escribe un registro breve en `~/Library/Logs/DayLux.log`: arranque, permisos, monitor detectado, avisos de DDC, URL recibidas e importación o exportación de ajustes. Las pulsaciones de teclas ya no se registran.
 
 ---
 
