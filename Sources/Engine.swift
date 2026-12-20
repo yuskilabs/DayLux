@@ -23,6 +23,11 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var elevation: Double = 0
     @Published var day = Solar.DayInfo(noonElevation: 0, sunrise: nil, sunset: nil)
     @Published var curvePoints: [Double] = []
+    /// Altura del sol durante el día de hoy, cada 2 minutos (para la gráfica y el editor).
+    @Published var daySamples: [Double] = []
+    @Published var dayStart = Calendar.current.startOfDay(for: Date())
+    @Published var noonIndex = 360
+    static let sampleStep: TimeInterval = 120
     @Published var locationText = ""
     @Published var showSettings = false
 
@@ -43,6 +48,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Tamaño del paso de F1/F2, en % de brillo (6,25 = 16 pasos, como el teclado de Apple).
     @Published var keyStep = 6.25           { didSet { save(keyStep, "keyStep") } }
     @Published var keysPermission = false
+    /// Curva de brillo con puntos editables (sustituye a mínimo, máximo y factor desde la 1.8).
+    @Published var curve = BrightnessCurve.standard { didSet { if !loading { saveJSON(curve, "curve") }; settingsChanged() } }
+    @Published var learnFromAdjustments = false { didSet { save(learnFromAdjustments, "learn") } }
+    @Published var presets = BrightnessPreset.defaults { didSet { if !loading { saveJSON(presets, "presets") } } }
+    @Published var showPercent = false      { didSet { save(showPercent, "showPercent") } }
+    private var learnWork: DispatchWorkItem?
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
 
     private override init() {
@@ -77,6 +88,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // MARK: Persistencia
     private func save(_ v: Any, _ key: String) { if !loading { defaults.set(v, forKey: key) } }
+    private func saveJSON<T: Encodable>(_ v: T, _ key: String) {
+        if let data = try? JSONEncoder().encode(v) { defaults.set(data, forKey: key) }
+    }
 
     private func load() {
         func d(_ k: String) -> Double? { defaults.object(forKey: k) as? Double }
@@ -95,22 +109,36 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         keysEnabled = b("keysEnabled") ?? keysEnabled
         plainFKeys = b("plainFKeys") ?? plainFKeys
         keyStep = d("keyStep") ?? keyStep
+        if let data = defaults.data(forKey: "curve"), let c = try? JSONDecoder().decode(BrightnessCurve.self, from: data) {
+            curve = c
+        } else {
+            curve = .from(min: minBrightness, max: maxBrightness, factor: curveFactor)   // migración desde la 1.7
+        }
+        if let data = defaults.data(forKey: "presets"), let p = try? JSONDecoder().decode([BrightnessPreset].self, from: data), p.count == 3 {
+            presets = p
+        }
+        learnFromAdjustments = b("learn") ?? learnFromAdjustments
+        showPercent = b("showPercent") ?? showPercent
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     // MARK: Curva
-    /// Brillo de la curva (sin ajuste manual) para una elevación solar dada.
-    func curveValue(elevation e: Double) -> Double {
+    /// Fracción de la altura del sol entre la «noche» (0) y el mediodía solar de hoy (1).
+    func tFor(elevation e: Double) -> Double {
         let low = darkElevation
-        let high = max(day.noonElevation, low + 1)
-        let lo = min(minBrightness, maxBrightness), hi = max(minBrightness, maxBrightness)
-        guard day.noonElevation > low else { return lo }     // día sin sol (latitudes extremas)
-        let t = min(1, max(0, (e - low) / (high - low)))
-        return lo + (hi - lo) * pow(t, curveFactor)
+        guard day.noonElevation > low + 0.5 else { return 0 }      // día sin sol (latitudes extremas)
+        return min(1, max(0, (e - low) / (day.noonElevation - low)))
+    }
+
+    func isAfternoon(_ date: Date) -> Bool { day.noon.map { date > $0 } ?? false }
+
+    /// Brillo de la curva (sin ajuste manual) para una elevación solar dada.
+    func curveValue(elevation e: Double, afternoon: Bool) -> Double {
+        curve.value(t: tFor(elevation: e), afternoon: afternoon)
     }
 
     var autoTarget: Double {
-        min(100, max(0, curveValue(elevation: elevation) + manualOffset))
+        min(100, max(0, curveValue(elevation: elevation, afternoon: isAfternoon(Date())) + manualOffset))
     }
 
     private func recomputeDay(force: Bool = false) {
@@ -120,17 +148,20 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if force || key != dayKey {
             dayKey = key
             day = Solar.dayInfo(for: now, latitude: latitude, longitude: longitude)
+            let start = Calendar.current.startOfDay(for: now)
+            dayStart = start
+            daySamples = (0...720).map { i in
+                Solar.elevation(at: start.addingTimeInterval(Double(i) * Self.sampleStep), latitude: latitude, longitude: longitude)
+            }
+            noonIndex = day.noon.map { min(719, max(1, Int(($0.timeIntervalSince(start) / Self.sampleStep).rounded()))) } ?? 360
         }
         elevation = Solar.elevation(at: now, latitude: latitude, longitude: longitude)
         rebuildCurve()
     }
 
     private func rebuildCurve() {
-        let start = Calendar.current.startOfDay(for: Date())
-        curvePoints = (0...96).map { i in
-            let d = start.addingTimeInterval(Double(i) * 900)
-            let e = Solar.elevation(at: d, latitude: latitude, longitude: longitude)
-            return min(100, max(0, curveValue(elevation: e) + manualOffset))
+        curvePoints = daySamples.enumerated().map { i, e in
+            min(100, max(0, curveValue(elevation: e, afternoon: i > noonIndex) + manualOffset))
         }
     }
 
@@ -169,16 +200,74 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         brightness = v
         if autoMode {
             // Se aprende como desplazamiento sobre la curva (como el ajuste manual de Lunar).
-            let offset = v - curveValue(elevation: elevation)
+            let offset = v - curveValue(elevation: elevation, afternoon: isAfternoon(Date()))
             loading = true; manualOffset = offset; loading = false
             defaults.set(offset, forKey: "manualOffset")
             rebuildCurve()
+            if learnFromAdjustments { scheduleLearning() }
         }
         lastSent = display.raw(for: v)
         display.set(v, smooth: false)
     }
 
     func resetOffset() { manualOffset = 0 }
+
+    /// Guarda el brillo actual como punto de la curva, a la altura del sol de ahora.
+    func addCurrentToCurve() {
+        learnWork?.cancel()
+        var c = curve
+        c.set(t: tFor(elevation: elevation), value: brightness, afternoon: isAfternoon(Date()))
+        Log.write(String(format: "curva: punto añadido (t=%.2f, %.1f %%)", tFor(elevation: elevation), brightness))
+        loading = true; manualOffset = 0; loading = false
+        defaults.set(0.0, forKey: "manualOffset")
+        curve = c
+    }
+
+    /// «Aprender de mis ajustes»: si el ajuste manual se mantiene 2 minutos, se convierte en punto.
+    private func scheduleLearning() {
+        learnWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.autoMode, self.learnFromAdjustments, abs(self.manualOffset) >= 0.5 else { return }
+            self.addCurrentToCurve()
+        }
+        learnWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: w)
+    }
+
+    /// Atajo de brillo: fija el valor y desactiva la curva hasta que se vuelva a ella.
+    func applyPreset(_ i: Int) {
+        guard presets.indices.contains(i) else { return }
+        autoMode = false
+        userSetBrightness(min(100, max(0, presets[i].value)))
+    }
+
+    // MARK: URL (BetterTouchTool, Atajos…)
+    /// brillosolar://auto · manual · toggle · up · down · set?brightness=70 · preset/1
+    func handle(url: URL) {
+        guard url.scheme?.lowercased() == "brillosolar" else { return }
+        Log.write("URL: \(url.absoluteString)")
+        let cmd = (url.host ?? "").lowercased()
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func number(_ k: String) -> Double? { items.first { $0.name == k }?.value.flatMap { Double($0) } }
+        switch cmd {
+        case "auto": autoMode = true
+        case "manual": autoMode = false
+        case "toggle": autoMode.toggle()
+        case "up", "down": brightnessKey(up: cmd == "up", fine: false)
+        case "set":
+            if let v = number("brightness") ?? number("value") {
+                let c = min(100, max(0, v))
+                userSetBrightness(c)
+                BrightnessHUD.shared.show(c)
+            }
+        case "preset":
+            if let n = Int(url.lastPathComponent), presets.indices.contains(n - 1) {
+                applyPreset(n - 1)
+                BrightnessHUD.shared.show(min(100, max(0, presets[n - 1].value)))
+            }
+        default: break
+        }
+    }
 
     func rediscover() {
         status = "Buscando monitor…"

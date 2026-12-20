@@ -3,6 +3,7 @@ import AppKit
 
 @main
 struct BrilloSolarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var engine = Engine.shared
 
     init() {
@@ -25,9 +26,21 @@ struct BrilloSolarApp: App {
         MenuBarExtra {
             PanelView().environmentObject(engine)
         } label: {
-            Image(nsImage: engine.autoMode ? MenuBarIcon.filled : MenuBarIcon.outline)
+            HStack(spacing: 3) {
+                Image(nsImage: engine.autoMode ? MenuBarIcon.filled : MenuBarIcon.outline)
+                if engine.showPercent {
+                    Text("\(Int(engine.brightness.rounded())) %").monospacedDigit()
+                }
+            }
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Recibe las URL brillosolar:// (BetterTouchTool, Atajos, Terminal con «open»).
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { Engine.shared.handle(url: url) }
     }
 }
 
@@ -64,16 +77,41 @@ struct PanelView: View {
             Toggle("Automático según el sol", isOn: $engine.autoMode)
 
             if engine.autoMode && abs(engine.manualOffset) >= 1 {
-                HStack {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(String(format: "Ajuste manual sobre la curva: %+.0f", engine.manualOffset))
                         .font(.caption)
-                    Spacer()
-                    Button("Quitar") { engine.resetOffset() }.controlSize(.small)
+                    HStack {
+                        Button("Añadir este brillo a la curva") { engine.addCurrentToCurve() }
+                        Spacer()
+                        Button("Quitar") { engine.resetOffset() }
+                    }
+                    .controlSize(.small)
                 }
             }
 
-            CurveChart(points: engine.curvePoints, now: dayFraction())
-                .frame(height: 80)
+            HStack(spacing: 6) {
+                ForEach(Array(engine.presets.enumerated()), id: \.element.id) { i, p in
+                    Button { engine.applyPreset(i) } label: {
+                        VStack(spacing: 0) {
+                            Text(p.name.isEmpty ? "Atajo \(i + 1)" : p.name).lineLimit(1)
+                            Text("\(Int(p.value)) %").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Button { engine.autoMode = true } label: {
+                    VStack(spacing: 0) {
+                        Image(systemName: "sun.max")
+                        Text("Curva solar").font(.caption2)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .disabled(engine.autoMode)
+            }
+            .controlSize(.small)
+
+            DayCurveView(editable: false)
+                .frame(height: 90)
 
             HStack(spacing: 14) {
                 Label(String(format: "%.1f°", engine.elevation), systemImage: "angle")
@@ -120,10 +158,6 @@ struct PanelView: View {
         .frame(width: 340)
     }
 
-    private func dayFraction() -> Double {
-        let start = Calendar.current.startOfDay(for: Date())
-        return Date().timeIntervalSince(start) / 86400
-    }
 }
 
 // MARK: - Banner (versión clara u oscura según el modo del sistema)
@@ -155,14 +189,34 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            row("Brillo mínimo (noche)", value: $engine.minBrightness, range: 0...100, format: "%.0f")
-            row("Brillo máximo (mediodía)", value: $engine.maxBrightness, range: 0...100, format: "%.0f")
-            // Escala logarítmica: 0,05-5 con la misma precisión en valores pequeños y grandes.
-            row("Curva (1 = lineal, <1 sube antes)",
-                value: Binding(get: { log10(engine.curveFactor) },
-                               set: { engine.curveFactor = (pow(10, $0) * 100).rounded() / 100 }),
-                range: log10(0.05)...log10(5), format: "%.2f", shown: engine.curveFactor)
+            Button {
+                CurveEditorWindow.shared.show()
+            } label: {
+                Label("Editar curva…", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                    .frame(maxWidth: .infinity)
+            }
+            Toggle("Aprender de mis ajustes", isOn: $engine.learnFromAdjustments)
+            Text("Si mantienes un ajuste manual 2 minutos, se guarda como punto de la curva.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             row("Sol a partir del cual es «noche»", value: $engine.darkElevation, range: -18...5, format: "%.0f°")
+
+            Divider()
+
+            Text("Atajos de brillo").font(.callout.weight(.medium))
+            ForEach($engine.presets) { $p in
+                HStack {
+                    TextField("Nombre", text: $p.name)
+                    TextField("", value: $p.value, format: .number)
+                        .frame(width: 44)
+                        .multilineTextAlignment(.trailing)
+                    Text("%")
+                }
+            }
+
+            Divider()
+
+            Toggle("Mostrar el % junto al icono", isOn: $engine.showPercent)
 
             Toggle("Transiciones suaves", isOn: $engine.smoothTransitions)
 
@@ -233,38 +287,6 @@ struct SettingsView: View {
                 Text(String(format: format, shown ?? value.wrappedValue)).monospacedDigit().foregroundStyle(.secondary)
             }
             Slider(value: value, in: range)
-        }
-    }
-}
-
-// MARK: - Gráfica de la curva del día
-
-struct CurveChart: View {
-    let points: [Double]   // 97 valores (cada 15 min), 0-100
-    let now: Double        // fracción del día (0-1)
-
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            let path = Path { p in
-                for (i, v) in points.enumerated() {
-                    let x = w * Double(i) / Double(max(points.count - 1, 1))
-                    let y = h - h * v / 100
-                    if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
-                }
-            }
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05))
-                ForEach([6, 12, 18], id: \.self) { hour in
-                    Rectangle().fill(Color.primary.opacity(0.08))
-                        .frame(width: 1, height: h)
-                        .offset(x: w * Double(hour) / 24)
-                }
-                path.stroke(Color.orange, lineWidth: 2)
-                Rectangle().fill(Color.accentColor)
-                    .frame(width: 2, height: h)
-                    .offset(x: w * now - 1)
-            }
         }
     }
 }

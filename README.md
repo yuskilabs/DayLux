@@ -9,10 +9,22 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 
 ## Qué hace
 
-- **Curva solar.** Calcula la altura del sol cada 15 segundos (algoritmo de la NOAA) y ajusta el brillo con toda la resolución DDC del monitor (en el PA32QCV, pasos de un cuarto de punto). Usa el brillo mínimo cuando el sol está por debajo de la elevación de «noche» (−6° por defecto) y el máximo al mediodía solar de cada día, también en invierno. Entre medias sigue una curva ajustable (factor de 0,05 a 5).
-- **Ajuste manual aprendido.** Si mueves el brillo con la curva activa, ese cambio se guarda como corrección sobre toda la curva.
+- **Curva solar.** Calcula la altura del sol cada 15 segundos (algoritmo de la NOAA) y ajusta el brillo con toda la resolución DDC del monitor (en el PA32QCV, pasos de un cuarto de punto).
+- **Curva con puntos editables.** En *Ajustes › Editar curva…* se abre una ventana con la gráfica del día por horas: clic para añadir un punto, arrastrar para moverlo y doble clic para borrarlo. La mañana y la tarde son independientes. Los puntos se guardan por altura del sol (entre la elevación de «noche», −6° por defecto, y el mediodía solar), así que la curva se adapta sola a cada estación.
+- **Ajuste manual.** Si mueves el brillo con la curva activa, el cambio se aplica como corrección sobre toda la curva. Con «Añadir este brillo a la curva» se convierte en un punto fijo a esa altura del sol. Con «Aprender de mis ajustes» (desactivado por defecto) se hace solo cuando el ajuste se mantiene 2 minutos.
+- **Atajos de brillo.** Tres botones en el panel con nombre y porcentaje a tu gusto (por defecto Series 10 %, Normal 50 % y Fotos 100 %) y otro para volver a la curva solar.
 - **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en el panel (de 1 a 10 %; por defecto 16 pasos). Con Mayúsculas + Opción, los pasos son finos.
-- **Panel en la barra de menús** con la gráfica del día, la elevación del sol, el amanecer y el ocaso.
+- **Panel en la barra de menús** con la gráfica del día (al pasar el ratón muestra hora, brillo y altura del sol), la elevación del sol, el amanecer y el ocaso. Opción de mostrar el % junto al icono.
+- **Control por URL** para BetterTouchTool, Atajos o Terminal (`open "brillosolar://…"`):
+
+  | URL | Acción |
+  |---|---|
+  | `brillosolar://auto` | Activa la curva solar |
+  | `brillosolar://manual` | Modo manual |
+  | `brillosolar://toggle` | Alterna entre curva y manual |
+  | `brillosolar://set?brightness=70` | Fija el brillo (0–100) |
+  | `brillosolar://up` · `brillosolar://down` | Sube o baja un paso |
+  | `brillosolar://preset/1` | Aplica el atajo 1, 2 o 3 |
 - Vuelve a detectar el monitor al despertar el Mac o al reconectarlo. Opción de abrirse al iniciar sesión.
 
 ## Requisitos
@@ -48,4 +60,9 @@ La app escribe un registro en `~/Library/Logs/BrilloSolar.log`.
 
 ---
 
-yuskilabs
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/yuskilabs-oscuro.svg">
+    <img src="assets/yuskilabs-claro.svg" alt="Yuski Labs" width="160">
+  </picture>
+</p>

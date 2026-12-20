@@ -45,6 +45,7 @@ enum Solar {
         var noonElevation: Double
         var sunrise: Date?
         var sunset: Date?
+        var noon: Date? = nil
     }
 
     /// Elevación máxima del día (mediodía solar), amanecer y ocaso, en la zona horaria local.
@@ -57,7 +58,7 @@ enum Solar {
         for i in 0...288 {
             let d = start.addingTimeInterval(Double(i) * step)
             let e = elevation(at: d, latitude: latitude, longitude: longitude)
-            info.noonElevation = max(info.noonElevation, e)
+            if e > info.noonElevation { info.noonElevation = e; info.noon = d }
             if let p = prev {
                 let frac = (horizon - p) / (e - p)
                 if p < horizon && e >= horizon { info.sunrise = d.addingTimeInterval(-step + step * frac) }
