@@ -80,18 +80,25 @@ enum DDC {
 }
 
 /// Envía el brillo al monitor en un hilo aparte, con transición suave opcional.
+/// Trabaja en unidades DDC (0-rawMax; 0-400 en el PA32QCV), así que cada paso es 1/4 de punto.
 final class DisplayController {
     private let queue = DispatchQueue(label: "brillosolar.ddc", qos: .userInitiated)
     private let lock = NSLock()
     private var services: [IOAVService] = []
-    private var current: Int?          // último valor escrito (0-100)
+    private var current: Int?          // último valor escrito, en unidades DDC
     private var target: Int?
     private var smooth = false
     private var running = false
     private var rawMax = 400           // escala DDC del monitor (PA32QCV: 400)
 
     func setRawMax(_ v: Int) {
-        lock.lock(); rawMax = max(1, v); lock.unlock()
+        lock.lock(); rawMax = max(1, v); current = nil; lock.unlock()
+    }
+
+    /// Valor DDC que corresponde a un brillo 0-100.
+    func raw(for value: Double) -> Int {
+        lock.lock(); let scale = rawMax; lock.unlock()
+        return Int((min(100, max(0, value)) / 100 * Double(scale)).rounded())
     }
 
     /// Busca monitores externos. completion(encontrado, brillo actual 0-100, máximo informado por el monitor)
@@ -110,17 +117,18 @@ final class DisplayController {
             // Si ninguno responde a la lectura, probamos a escribir igualmente en todos.
             self.services = responding.isEmpty ? all : responding
             let scale = self.rawMax
-            if let r = reading { self.current = Int((Double(r.current) / Double(scale) * 100).rounded()) }
-            let cur = self.current
+            if let r = reading { self.current = min(scale, max(0, r.current)) }
+            let cur = self.current.map { Int((Double($0) / Double(scale) * 100).rounded()) }
             self.lock.unlock()
             DispatchQueue.main.async { completion(!all.isEmpty, reading == nil ? nil : cur, reading?.max) }
         }
     }
 
-    /// Pide un brillo (0-100). Si llegan peticiones nuevas mientras se aplica, se usa la última.
-    func set(_ value: Int, smooth: Bool) {
+    /// Pide un brillo (0-100, con decimales). Si llegan peticiones nuevas mientras se aplica, se usa la última.
+    func set(_ value: Double, smooth: Bool) {
+        let r = raw(for: value)
         lock.lock()
-        target = min(100, max(0, value))
+        target = r
         self.smooth = smooth
         let start = !running
         running = true
@@ -135,18 +143,20 @@ final class DisplayController {
             let cur = current ?? t
             let isSmooth = smooth
             let svcs = services
-            let scale = rawMax
             lock.unlock()
 
-            let next = (isSmooth && abs(t - cur) > 1) ? cur + (t > cur ? 1 : -1) : t
-            let raw = UInt16(min(Double(scale), (Double(next) / 100 * Double(scale)).rounded()))
-            for s in svcs { DDC.write(s, vcp: DDC.vcpBrightness, value: raw) }
+            // Suave: pasos de una unidad DDC cuando falta poco; más largos en saltos grandes
+            // (unas 25 escrituras como mucho, a 50 ms cada una).
+            let diff = t - cur
+            let step = max(1, abs(diff) / 25)
+            let next = (isSmooth && abs(diff) > step) ? cur + (diff > 0 ? step : -step) : t
+            for s in svcs { DDC.write(s, vcp: DDC.vcpBrightness, value: UInt16(max(0, next))) }
 
             lock.lock()
             current = next
             if next == target { target = nil }
             lock.unlock()
-            if isSmooth { usleep(70_000) }
+            if isSmooth { usleep(50_000) }
         }
     }
 }

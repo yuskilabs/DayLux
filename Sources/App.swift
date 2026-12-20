@@ -135,7 +135,11 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             row("Brillo mínimo (noche)", value: $engine.minBrightness, range: 0...100, format: "%.0f")
             row("Brillo máximo (mediodía)", value: $engine.maxBrightness, range: 0...100, format: "%.0f")
-            row("Curva (1 = lineal, <1 sube antes)", value: $engine.curveFactor, range: 0.3...3, format: "%.2f")
+            // Escala logarítmica: 0,05-5 con la misma precisión en valores pequeños y grandes.
+            row("Curva (1 = lineal, <1 sube antes)",
+                value: Binding(get: { log10(engine.curveFactor) },
+                               set: { engine.curveFactor = (pow(10, $0) * 100).rounded() / 100 }),
+                range: log10(0.05)...log10(5), format: "%.2f", shown: engine.curveFactor)
             row("Sol a partir del cual es «noche»", value: $engine.darkElevation, range: -18...5, format: "%.0f°")
 
             Toggle("Transiciones suaves", isOn: $engine.smoothTransitions)
@@ -207,12 +211,12 @@ struct SettingsView: View {
         .font(.callout)
     }
 
-    private func row(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, format: String) -> some View {
+    private func row(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, format: String, shown: Double? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(title)
                 Spacer()
-                Text(String(format: format, value.wrappedValue)).monospacedDigit().foregroundStyle(.secondary)
+                Text(String(format: format, shown ?? value.wrappedValue)).monospacedDigit().foregroundStyle(.secondary)
             }
             Slider(value: value, in: range)
         }

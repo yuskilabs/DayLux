@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 19/12/2026 · versión instalada: **1.4.2**
+Última actualización: 19/12/2026 · versión instalada: **1.5**
 
 ## Qué es
 
@@ -70,9 +70,9 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - 1.4: autoinstalación desde la carpeta de Descargas, con interruptor en el panel (desactivada por defecto).
 - 1.4.1: botón grande de Ajustes en el panel (antes era un triángulo pequeño).
 - 1.4.2: los ajustes no se veían al desplegarlos (ScrollView sin altura fija en MenuBarExtra); ahora tienen altura fija de 440.
+- 1.5: brillo con resolución DDC completa (pasos de 1/4 de punto en el PA32QCV, recálculo cada 15 s, transición suave a 50 ms por escritura); curva con escala logarítmica de 0,05 a 5; la autoinstalación borra los zips antiguos y deja la versión actual y la anterior.
 
 ## Ideas pendientes
-- **Para la próxima versión (pedido por Alejandro):** que la autoinstalación borre los zips antiguos de BrilloSolar-build y deje solo la versión actual y la anterior.
 
 - Versión simplificada del icono para tamaños pequeños.
 - Quitar el registro detallado de teclas cuando ya no haga falta.

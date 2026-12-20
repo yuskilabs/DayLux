@@ -66,7 +66,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         AutoUpdater.shared.onStatus = { [weak self] s in self?.autoUpdateStatus = s }
         AutoUpdater.shared.setEnabled(autoUpdate)
 
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.tick() }
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
@@ -162,10 +162,10 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard !loading, autoMode else { return }
         let target = autoTarget
         brightness = target
-        let v = Int(target.rounded())
+        let v = display.raw(for: target)   // unidades DDC: cambia cada 1/4 de punto en el PA32QCV
         if force || v != lastSent {
             lastSent = v
-            display.set(v, smooth: smoothTransitions)
+            display.set(target, smooth: smoothTransitions)
         }
     }
 
@@ -179,9 +179,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             defaults.set(offset, forKey: "manualOffset")
             rebuildCurve()
         }
-        let iv = Int(v.rounded())
-        lastSent = iv
-        display.set(iv, smooth: false)
+        lastSent = display.raw(for: v)
+        display.set(v, smooth: false)
     }
 
     func resetOffset() { manualOffset = 0 }

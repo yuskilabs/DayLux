@@ -81,6 +81,7 @@ final class AutoUpdater {
             let v = String(name.dropFirst("BrilloSolar_v".count).dropLast(".zip".count))
             return (name, v)
         }
+        cleanOldZips(zips)
         guard let newest = zips.max(by: { Self.compare($0.1, $1.1) < 0 }),
               Self.compare(newest.1, currentVersion) > 0 else { return }
 
@@ -122,6 +123,20 @@ final class AutoUpdater {
         Log.write("autoinstalación: firma correcta, instalando \(newVersion)")
         status("Instalando la versión \(newVersion)…")
         install(app: app, tmp: tmp)
+    }
+
+    /// Deja solo el zip de la versión instalada y el de la anterior; borra los más antiguos.
+    private func cleanOldZips(_ zips: [(String, String)]) {
+        let older = zips.filter { Self.compare($0.1, currentVersion) < 0 }
+            .sorted { Self.compare($0.1, $1.1) > 0 }
+        for (name, _) in older.dropFirst() {
+            do {
+                try FileManager.default.removeItem(at: Self.folder.appendingPathComponent(name))
+                Log.write("autoinstalación: borrado \(name) (antiguo)")
+            } catch {
+                Log.write("autoinstalación: no se pudo borrar \(name) (\(error.localizedDescription))")
+            }
+        }
     }
 
     private func reject(_ key: String, _ tmp: URL, _ why: String) {
