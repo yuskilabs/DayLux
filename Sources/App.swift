@@ -43,7 +43,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Banner().frame(height: 34)
+                Banner().frame(height: 44)
                 HStack(spacing: 5) {
                     Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 7, height: 7)
                     Text(engine.status).font(.caption).foregroundStyle(.secondary)
