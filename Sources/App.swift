@@ -33,7 +33,7 @@ struct DayLuxApp: App {
     }
 }
 
-/// Recibe las URL daylux:// (y las antiguas brillosolar://) (BetterTouchTool, Atajos, Terminal con «open»).
+/// Recibe las URL daylux:// (BetterTouchTool, Atajos, Terminal con «open»).
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { Engine.shared.handle(url: url) }

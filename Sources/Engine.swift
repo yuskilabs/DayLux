@@ -271,7 +271,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: URL (BetterTouchTool, Atajos…)
     /// daylux://auto · manual · toggle · up · down · set?brightness=70 · preset/1
     func handle(url: URL) {
-        guard let scheme = url.scheme?.lowercased(), scheme == "daylux" || scheme == "brillosolar" else { return }
+        guard url.scheme?.lowercased() == "daylux" else { return }
         Log.write("URL: \(url.absoluteString)")
         let cmd = (url.host ?? "").lowercased()
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []

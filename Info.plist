@@ -13,9 +13,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.1</string>
+    <string>2.0.2</string>
     <key>CFBundleVersion</key>
-    <string>18</string>
+    <string>19</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIconName</key>
@@ -30,7 +30,6 @@
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>daylux</string>
-                <string>brillosolar</string>
             </array>
         </dict>
     </array>
