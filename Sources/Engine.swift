@@ -222,6 +222,23 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func resetOffset() { manualOffset = 0 }
 
+    /// Sliders de mínimo y máximo: mueven los puntos de noche y mediodía y escalan
+    /// los intermedios en proporción, para que la curva conserve su forma.
+    func setCurveEnds(night: Double? = nil, noon: Double? = nil) {
+        var c = curve
+        let n0 = c.night, m0 = c.noon
+        let n1 = (night ?? n0).rounded(), m1 = (noon ?? m0).rounded()
+        guard n1 != n0 || m1 != m0 else { return }
+        func scale(_ v: Double) -> Double {
+            guard abs(m0 - n0) > 0.001 else { return v + (n1 - n0) }
+            return min(100, max(0, n1 + (v - n0) * (m1 - n1) / (m0 - n0)))
+        }
+        for i in c.morning.indices { c.morning[i].value = scale(c.morning[i].value) }
+        for i in c.afternoon.indices { c.afternoon[i].value = scale(c.afternoon[i].value) }
+        c.night = n1; c.noon = m1
+        curve = c
+    }
+
     /// Guarda el brillo actual como punto de la curva, a la altura del sol de ahora.
     func addCurrentToCurve() {
         learnWork?.cancel()

@@ -1,6 +1,6 @@
 # DayLux (antes BrilloSolar): estado del proyecto
 
-Última actualización: 20/12/2026 · última versión: **2.0.0**
+Última actualización: 20/12/2026 · última versión: **2.0.1**
 
 ## Qué es
 
@@ -77,6 +77,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 1.7.2: banner definitivo (Nunito: «Brillo» 600, «Solar» 900 con degradado ámbar; altura de la B = pantalla del monitor del logo, línea base en su borde inferior). El panel muestra el banner arriba, versión clara u oscura según el modo del sistema.
 - 1.8.0: curva con puntos editables (ventana «Editar curva…», por altura del sol, mañana y tarde independientes; sustituye a mínimo/máximo/factor, con migración automática). «Añadir este brillo a la curva» y opción «Aprender de mis ajustes» (2 min, desactivada por defecto). Tres atajos de brillo editables (Series 10, Normal 50, Fotos 100) y botón «Curva solar». URL brillosolar:// (auto, manual, toggle, set?brightness=N, up, down, preset/N). Tooltip en la gráfica. % opcional junto al icono. Logo de Yuskilabs al final del LÉEME.
 - 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://` (sigue aceptando `brillosolar://`). Scripts de la marca en assets/marca/.
+- 2.0.1: vuelven los sliders «Brillo mínimo (noche)» y «Brillo máximo (mediodía)» en Ajustes, conectados a la curva (mueven sus puntos de noche y mediodía y escalan los intermedios en proporción). «Sol a partir del cual es noche» pasa a llamarse «Altura del sol para el brillo de noche», con explicación.
 
 ## Ideas pendientes
 

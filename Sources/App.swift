@@ -185,6 +185,10 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            row("Brillo mínimo (noche)", value: Binding(get: { engine.curve.night }, set: { engine.setCurveEnds(night: $0) }),
+                range: 0...100, format: "%.0f")
+            row("Brillo máximo (mediodía)", value: Binding(get: { engine.curve.noon }, set: { engine.setCurveEnds(noon: $0) }),
+                range: 0...100, format: "%.0f")
             Button {
                 CurveEditorWindow.shared.show()
             } label: {
@@ -195,7 +199,10 @@ struct SettingsView: View {
             Text("Si mantienes un ajuste manual 2 minutos, se guarda como punto de la curva.")
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            row("Sol a partir del cual es «noche»", value: $engine.darkElevation, range: -18...5, format: "%.0f°")
+            row("Altura del sol para el brillo de noche", value: $engine.darkElevation, range: -18...5, format: "%.0f°")
+            Text("Con el sol por debajo de esta altura se usa el brillo mínimo. −6° = fin del crepúsculo, unos 25-30 min después de la puesta; 0° = justo en la puesta.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider()
 
