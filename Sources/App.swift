@@ -199,14 +199,6 @@ struct SettingsView: View {
             Divider()
 
             Toggle("Abrir al iniciar sesión", isOn: $engine.launchAtLogin)
-
-            Toggle("Instalar versiones nuevas automáticamente", isOn: $engine.autoUpdate)
-            Text("Vigila Descargas › Apps › BrilloSolar-build e instala las versiones nuevas firmadas con el mismo certificado. Actívalo cuando vayas a pedir cambios.")
-                .font(.caption2).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if engine.autoUpdate && !engine.autoUpdateStatus.isEmpty {
-                Text(engine.autoUpdateStatus).font(.caption2).foregroundStyle(.secondary)
-            }
         }
         .font(.callout)
     }

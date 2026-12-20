@@ -1,6 +1,6 @@
 # BrilloSolar: estado del proyecto
 
-Última actualización: 19/12/2026 · versión instalada: **1.5**
+Última actualización: 20/12/2026 · última versión: **1.6**
 
 ## Qué es
 
@@ -10,16 +10,16 @@ App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC
 - Mac: Apple Silicon, **macOS 27.3**, Magic Keyboard con Touch ID y teclado numérico, ratón Logitech G502 X.
 - Monitor por Thunderbolt/USB-C. **Escala DDC de brillo 0–400** (el monitor informa 400). VCP 0x10.
 
-## Cómo se compila e instala (flujo que funciona)
+## Cómo se compila y se entrega (flujo actual, desde el 20/12/2026)
 
 1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`BrilloSolar_vX.Y.Z.zip` + `VERSION.txt`).
-2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y copiar el zip al Mac en `~/Downloads/Apps/BrilloSolar-build/`.
-3. En el Mac: doble clic en `Instalar.command` (desde el Finder, con control del ordenador). Cierra la app, la instala en /Applications sin cuarentena y la abre.
-4. Registro de la app: `~/Library/Logs/BrilloSolar.log` (hay acceso de lectura a `~/Library/Logs`). `Diagnostico.command` lo copia a la carpeta.
+2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`BrilloSolar_vX.Y.Z.zip`).
+3. Alejandro lo descomprime y sustituye la app en Aplicaciones él mismo.
+4. **No se escribe nada en el Mac de Alejandro**: ni la carpeta `~/Downloads/Apps/BrilloSolar-build` ni los `.command` (Instalar, Gatekeeper, Diagnostico) se usan ya.
+5. Si tras instalar una versión desde el zip dejan de funcionar F1/F2, Alejandro lo dirá y se revisa. Recordatorio: en macOS 27.3 la app tuvo que abrirse una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respetara el permiso de Monitorización de entrada; un zip descargado lleva cuarentena y puede volver a pedirlo.
+6. Registro de la app: `~/Library/Logs/BrilloSolar.log` (si hace falta, se le pide a Alejandro).
 
-Autoinstalación (1.4): si en el panel está activado «Instalar versiones nuevas automáticamente», la app vigila esa carpeta y, al aparecer un zip de versión mayor firmado con el mismo certificado, se cierra, se copia a Aplicaciones y se vuelve a abrir (registro en `install.log`). macOS pide una vez permiso a BrilloSolar para Descargas. Un LaunchAgent con bash no sirve: macOS le niega Descargas sin preguntar. Alejandro la activa cuando pide cambios; si está desactivada, se usa `Instalar.command`. Los `.command` cierran su ventana de Terminal al terminar.
-
-Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeeper.command`, `Diagnostico.command` y la última versión.
+Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` y se instalaba con `Instalar.command` o con la autoinstalación de la app (1.4-1.5). Alejandro pidió dejarlo y recibir el zip por el chat.
 
 ## Firma
 
@@ -31,7 +31,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 
 **Funciona (1.2.3):** lectura del teclado a nivel **HID** (IOHIDManager: F1 = uso 0x3A, F2 = 0x3B de la página 0x07; también brillo del bloque de consumo 0x6F/0x70) con el permiso **Monitorización de los dispositivos de entrada**. El Magic Keyboard aparece como dos dispositivos HID; hay antirrebote de 60 ms.
 
-**Requisito clave:** la app tuvo que abrirse **una vez con «Abrir igualmente»** (Gatekeeper) para que macOS respetara sus permisos. Si algún día deja de funcionar, usar `Gatekeeper.command` (instala con marca de cuarentena; luego Ajustes › Privacidad y seguridad › Abrir igualmente).
+**Requisito clave:** la app tuvo que abrirse **una vez con «Abrir igualmente»** (Gatekeeper) para que macOS respetara sus permisos. Si algún día deja de funcionar, abrir la app desde Aplicaciones con la marca de cuarentena (la trae el zip descargado) y pulsar Ajustes › Privacidad y seguridad › Abrir igualmente.
 
 **No funciona / descartado:**
 - Accesibilidad: en 27.3 esa sección solo admite apps de accesibilidad (lectores de pantalla…).
@@ -71,6 +71,7 @@ Archivos en `~/Downloads/Apps/BrilloSolar-build/`: `Instalar.command`, `Gatekeep
 - 1.4.1: botón grande de Ajustes en el panel (antes era un triángulo pequeño).
 - 1.4.2: los ajustes no se veían al desplegarlos (ScrollView sin altura fija en MenuBarExtra); ahora tienen altura fija de 440.
 - 1.5: brillo con resolución DDC completa (pasos de 1/4 de punto en el PA32QCV, recálculo cada 15 s, transición suave a 50 ms por escritura); curva con escala logarítmica de 0,05 a 5; la autoinstalación borra los zips antiguos y deja la versión actual y la anterior.
+- 1.6: quitada la autoinstalación (y el permiso de Descargas). Entrega por el chat.
 
 ## Ideas pendientes
 

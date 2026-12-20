@@ -43,9 +43,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Tamaño del paso de F1/F2, en % de brillo (6,25 = 16 pasos, como el teclado de Apple).
     @Published var keyStep = 6.25           { didSet { save(keyStep, "keyStep") } }
     @Published var keysPermission = false
-    /// Instala sola las versiones nuevas que aparezcan en Descargas › Apps › BrilloSolar-build.
-    @Published var autoUpdate = false       { didSet { save(autoUpdate, "autoUpdate"); if !loading { AutoUpdater.shared.setEnabled(autoUpdate) } } }
-    @Published var autoUpdateStatus = ""
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
 
     private override init() {
@@ -63,8 +60,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         recomputeDay(force: true)
         rediscover()
         setupKeys()
-        AutoUpdater.shared.onStatus = { [weak self] s in self?.autoUpdateStatus = s }
-        AutoUpdater.shared.setEnabled(autoUpdate)
+        defaults.removeObject(forKey: "autoUpdate")   // ajuste de la 1.4-1.5, ya sin uso
 
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
         let ws = NSWorkspace.shared.notificationCenter
@@ -99,7 +95,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         keysEnabled = b("keysEnabled") ?? keysEnabled
         plainFKeys = b("plainFKeys") ?? plainFKeys
         keyStep = d("keyStep") ?? keyStep
-        autoUpdate = b("autoUpdate") ?? autoUpdate
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
