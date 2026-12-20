@@ -42,28 +42,28 @@ jobs:
 
       - name: Comprobar la firma
         run: |
-          codesign --verify --verbose build/BrilloSolar.app
-          codesign -d -r- build/BrilloSolar.app
+          codesign --verify --verbose build/DayLux.app
+          codesign -d -r- build/DayLux.app
 
       - name: Empaquetar
         run: |
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
-          cd build && ditto -c -k --keepParent BrilloSolar.app "BrilloSolar_v${VERSION}.zip"
+          cd build && ditto -c -k --keepParent DayLux.app "DayLux_v${VERSION}.zip"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BrilloSolar
-          path: build/BrilloSolar_v*.zip
+          name: DayLux
+          path: build/DayLux_v*.zip
           retention-days: 30
 
       - name: Publicar en la rama «app» (última compilación)
         run: |
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
-          mkdir -p "$RUNNER_TEMP/app" && cp build/BrilloSolar_v*.zip "$RUNNER_TEMP/app/"
+          mkdir -p "$RUNNER_TEMP/app" && cp build/DayLux_v*.zip "$RUNNER_TEMP/app/"
           cd "$RUNNER_TEMP/app"
-          echo "BrilloSolar v${VERSION} · commit ${GITHUB_SHA::7} · $(date -u +%Y-%m-%dT%H:%MZ)" > VERSION.txt
+          echo "DayLux v${VERSION} · commit ${GITHUB_SHA::7} · $(date -u +%Y-%m-%dT%H:%MZ)" > VERSION.txt
           git init -q -b app
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add -A && git commit -qm "BrilloSolar v${VERSION} (${GITHUB_SHA::7})"
+          git add -A && git commit -qm "DayLux v${VERSION} (${GITHUB_SHA::7})"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" app

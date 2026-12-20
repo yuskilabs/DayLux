@@ -1,10 +1,10 @@
 import Foundation
 
-/// Registro sencillo en ~/Library/Logs/BrilloSolar.log (para diagnosticar las teclas y el DDC).
+/// Registro sencillo en ~/Library/Logs/DayLux.log (para diagnosticar las teclas y el DDC).
 enum Log {
     static let url = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/BrilloSolar.log")
-    private static let queue = DispatchQueue(label: "brillosolar.log")
+        .appendingPathComponent("Library/Logs/DayLux.log")
+    private static let queue = DispatchQueue(label: "daylux.log")
     private static let formatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"; return f
     }()

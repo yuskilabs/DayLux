@@ -59,7 +59,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private override init() {
         super.init()
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        Log.write("==== BrilloSolar \(version) arrancando (macOS \(ProcessInfo.processInfo.operatingSystemVersionString))")
+        Log.write("==== DayLux \(version) arrancando (macOS \(ProcessInfo.processInfo.operatingSystemVersionString))")
+        migrateFromBrilloSolar()
         load()
         loading = false
         display.setRawMax(ddcMax)
@@ -90,6 +91,15 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func save(_ v: Any, _ key: String) { if !loading { defaults.set(v, forKey: key) } }
     private func saveJSON<T: Encodable>(_ v: T, _ key: String) {
         if let data = try? JSONEncoder().encode(v) { defaults.set(data, forKey: key) }
+    }
+
+    /// Primera vez como DayLux: trae los ajustes, la curva y los atajos de BrilloSolar (identificador antiguo).
+    private func migrateFromBrilloSolar() {
+        guard !defaults.bool(forKey: "migratedFromBrilloSolar") else { return }
+        defaults.set(true, forKey: "migratedFromBrilloSolar")
+        guard let old = defaults.persistentDomain(forName: "com.yuskilabs.brillosolar"), !old.isEmpty else { return }
+        for (k, v) in old where defaults.object(forKey: k) == nil { defaults.set(v, forKey: k) }
+        Log.write("Ajustes traídos de BrilloSolar (\(old.count) claves)")
     }
 
     private func load() {
@@ -242,9 +252,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     // MARK: URL (BetterTouchTool, Atajos…)
-    /// brillosolar://auto · manual · toggle · up · down · set?brightness=70 · preset/1
+    /// daylux://auto · manual · toggle · up · down · set?brightness=70 · preset/1
     func handle(url: URL) {
-        guard url.scheme?.lowercased() == "brillosolar" else { return }
+        guard let scheme = url.scheme?.lowercased(), scheme == "daylux" || scheme == "brillosolar" else { return }
         Log.write("URL: \(url.absoluteString)")
         let cmd = (url.host ?? "").lowercased()
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -388,7 +398,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            NSLog("BrilloSolar: no se pudo cambiar el arranque al iniciar sesión: \(error)")
+            NSLog("DayLux: no se pudo cambiar el arranque al iniciar sesión: \(error)")
         }
     }
 }

@@ -1,23 +1,23 @@
-# BrilloSolar: estado del proyecto
+# DayLux (antes BrilloSolar): estado del proyecto
 
-Última actualización: 20/12/2026 · última versión: **1.8.0**
+Última actualización: 20/12/2026 · última versión: **2.0.0**
 
 ## Qué es
 
 App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC/CI** el brillo del monitor **ASUS ProArt PA32QCV** siguiendo una curva según la posición del sol, al estilo del modo Location de Lunar. Además, F1/F2 del teclado controlan el brillo del monitor.
 
-- Repositorio: `yuskilabs/brillosolar` (público). Identificador: `com.yuskilabs.brillosolar`.
+- Repositorio: `yuskilabs/brillosolar` (público). Identificador: `com.yuskilabs.daylux` desde la 2.0 (antes `com.yuskilabs.brillosolar`; la 2.0 trae sus ajustes la primera vez).
 - Mac: Apple Silicon, **macOS 27.3**, Magic Keyboard con Touch ID y teclado numérico, ratón Logitech G502 X.
 - Monitor por Thunderbolt/USB-C. **Escala DDC de brillo 0–400** (el monitor informa 400). VCP 0x10.
 
 ## Cómo se compila y se entrega (flujo actual, desde el 20/12/2026)
 
-1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`BrilloSolar_vX.Y.Z.zip` + `VERSION.txt`).
-2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`BrilloSolar_vX.Y.Z.zip`).
+1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`DayLux_vX.Y.Z.zip` + `VERSION.txt`).
+2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/brillosolar` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`DayLux_vX.Y.Z.zip`).
 3. Alejandro lo descomprime y sustituye la app en Aplicaciones él mismo.
 4. **No se escribe nada en el Mac de Alejandro**: ni la carpeta `~/Downloads/Apps/BrilloSolar-build` ni los `.command` (Instalar, Gatekeeper, Diagnostico) se usan ya.
 5. Si tras instalar una versión desde el zip dejan de funcionar F1/F2, Alejandro lo dirá y se revisa. Recordatorio: en macOS 27.3 la app tuvo que abrirse una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respetara el permiso de Monitorización de entrada; un zip descargado lleva cuarentena y puede volver a pedirlo.
-6. Registro de la app: `~/Library/Logs/BrilloSolar.log` (si hace falta, se le pide a Alejandro).
+6. Registro de la app: `~/Library/Logs/DayLux.log` (si hace falta, se le pide a Alejandro).
 
 Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` y se instalaba con `Instalar.command` o con la autoinstalación de la app (1.4-1.5). Alejandro pidió dejarlo y recibir el zip por el chat.
 
@@ -35,7 +35,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 
 **No funciona / descartado:**
 - Accesibilidad: en 27.3 esa sección solo admite apps de accesibilidad (lectores de pantalla…).
-- **Anulación de las protecciones del sistema y las apps**: aunque se añada con «Controlar todo el Mac», `CGPreflightPostEventAccess` sigue en false y no se puede crear un event tap que intercepte. Solo lo consiguen apps con Developer ID (Lunar, BetterTouchTool…). No hace falta añadir BrilloSolar ahí.
+- **Anulación de las protecciones del sistema y las apps**: aunque se añada con «Controlar todo el Mac», `CGPreflightPostEventAccess` sigue en false y no se puede crear un event tap que intercepte. Solo lo consiguen apps con Developer ID (Lunar, BetterTouchTool…). No hace falta añadir DayLux ahí.
 - Event tap de sesión (NX_SYSDEFINED subtipo 8): en un Mac sin pantalla integrada, macOS se queda las teclas de brillo y **nunca llegan** a la sesión (solo llegan eventos de ratón, subtipo 7).
 - Firma ad hoc: el permiso se pierde en cada compilación.
 - Confiar en el certificado en el llavero: no era necesario.
@@ -76,6 +76,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 1.7.1: icono de barra con arco más pequeño, sol más grande y trazo más grueso. Banner con letra redondeada tipo Helvetica Rounded Bold (M PLUS Rounded 1c ExtraBold, libre) y texto centrado con el logo.
 - 1.7.2: banner definitivo (Nunito: «Brillo» 600, «Solar» 900 con degradado ámbar; altura de la B = pantalla del monitor del logo, línea base en su borde inferior). El panel muestra el banner arriba, versión clara u oscura según el modo del sistema.
 - 1.8.0: curva con puntos editables (ventana «Editar curva…», por altura del sol, mañana y tarde independientes; sustituye a mínimo/máximo/factor, con migración automática). «Añadir este brillo a la curva» y opción «Aprender de mis ajustes» (2 min, desactivada por defecto). Tres atajos de brillo editables (Series 10, Normal 50, Fotos 100) y botón «Curva solar». URL brillosolar:// (auto, manual, toggle, set?brightness=N, up, down, preset/N). Tooltip en la gráfica. % opcional junto al icono. Logo de Yuskilabs al final del LÉEME.
+- 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://` (sigue aceptando `brillosolar://`). Scripts de la marca en assets/marca/.
 
 ## Ideas pendientes
 

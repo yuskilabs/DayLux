@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="assets/banner-readme.png" alt="BrilloSolar: ajusta el brillo de tu monitor según el sol" width="100%">
+  <img src="assets/banner-readme.png" alt="DayLux: ajusta el brillo de tu monitor según el sol" width="100%">
 </p>
 
-# BrilloSolar
+# DayLux
+
+> Antes se llamaba **BrilloSolar**. La 2.0 trae sola tus ajustes, la curva y los atajos. Como el identificador es nuevo (`com.yuskilabs.daylux`), hay que abrirla una vez con «Abrir igualmente», volver a activar el permiso de las teclas y, si la usabas, la opción «Abrir al iniciar sesión». Después puedes borrar BrilloSolar de Aplicaciones y de *Ajustes › General › Ítems de inicio*. Las URL antiguas `brillosolar://` siguen funcionando.
 
 App de barra de menús para macOS que ajusta el brillo de un monitor externo por **DDC/CI**. Sigue una curva que depende de la **posición del sol** en tu ubicación, al estilo del modo «Location» de Lunar. Pensada para el ASUS ProArt PA32QCV, aunque debería funcionar con cualquier monitor que acepte DDC/CI.
 
@@ -14,17 +16,18 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 - **Ajuste manual.** Si mueves el brillo con la curva activa, el cambio se aplica como corrección sobre toda la curva. Con «Añadir este brillo a la curva» se convierte en un punto fijo a esa altura del sol. Con «Aprender de mis ajustes» (desactivado por defecto) se hace solo cuando el ajuste se mantiene 2 minutos.
 - **Atajos de brillo.** Tres botones en el panel con nombre y porcentaje a tu gusto (por defecto Series 10 %, Normal 50 % y Fotos 100 %) y otro para volver a la curva solar.
 - **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en el panel (de 1 a 10 %; por defecto 16 pasos). Con Mayúsculas + Opción, los pasos son finos.
+- **Icono** con versión clara y oscura (formato Icon Composer de macOS 26) e icono de la barra con el mismo logo en monocromo.
 - **Panel en la barra de menús** con la gráfica del día (al pasar el ratón muestra hora, brillo y altura del sol), la elevación del sol, el amanecer y el ocaso. Opción de mostrar el % junto al icono.
-- **Control por URL** para BetterTouchTool, Atajos o Terminal (`open "brillosolar://…"`):
+- **Control por URL** para BetterTouchTool, Atajos o Terminal (`open "daylux://…"`):
 
   | URL | Acción |
   |---|---|
-  | `brillosolar://auto` | Activa la curva solar |
-  | `brillosolar://manual` | Modo manual |
-  | `brillosolar://toggle` | Alterna entre curva y manual |
-  | `brillosolar://set?brightness=70` | Fija el brillo (0–100) |
-  | `brillosolar://up` · `brillosolar://down` | Sube o baja un paso |
-  | `brillosolar://preset/1` | Aplica el atajo 1, 2 o 3 |
+  | `daylux://auto` | Activa la curva solar |
+  | `daylux://manual` | Modo manual |
+  | `daylux://toggle` | Alterna entre curva y manual |
+  | `daylux://set?brightness=70` | Fija el brillo (0–100) |
+  | `daylux://up` · `daylux://down` | Sube o baja un paso |
+  | `daylux://preset/1` | Aplica el atajo 1, 2 o 3 |
 - Vuelve a detectar el monitor al despertar el Mac o al reconectarlo. Opción de abrirse al iniciar sesión.
 
 ## Requisitos
@@ -41,22 +44,22 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 
 ## Compilación
 
-Cada cambio en `main` se compila en GitHub Actions (macOS), y el resultado queda como artefacto `BrilloSolar`. Para compilar en local hacen falta las Command Line Tools de Xcode:
+Cada cambio en `main` se compila en GitHub Actions (macOS), y el resultado queda como artefacto `DayLux`. Para compilar en local hacen falta las Command Line Tools de Xcode:
 
 ```bash
-./build.sh                      # crea build/BrilloSolar.app
-build/BrilloSolar.app/Contents/MacOS/BrilloSolar --probe   # comprueba el DDC
+./build.sh                      # crea build/DayLux.app
+build/DayLux.app/Contents/MacOS/DayLux --probe   # comprueba el DDC
 ```
 
 La app se firma con un certificado propio y estable (secretos `SIGN_P12` y `SIGN_P12_PASSWORD`), para que macOS conserve los permisos entre versiones. Sin esos secretos se firma ad hoc.
 
 ## Instalación
 
-El zip de cada versión (`BrilloSolar_vX.Y.Z.zip`) se publica en la rama `app`. Se descomprime y se sustituye `BrilloSolar.app` en Aplicaciones. En macOS 27.3, una app sin notarizar tiene que abrirse una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respete el permiso de las teclas.
+El zip de cada versión (`DayLux_vX.Y.Z.zip`) se publica en la rama `app`. Se descomprime y se sustituye `DayLux.app` en Aplicaciones. En macOS 27.3, una app sin notarizar tiene que abrirse una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respete el permiso de las teclas.
 
 ## Diagnóstico
 
-La app escribe un registro en `~/Library/Logs/BrilloSolar.log`.
+La app escribe un registro en `~/Library/Logs/DayLux.log`.
 
 ---
 

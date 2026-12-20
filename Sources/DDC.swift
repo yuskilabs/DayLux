@@ -82,7 +82,7 @@ enum DDC {
 /// Envía el brillo al monitor en un hilo aparte, con transición suave opcional.
 /// Trabaja en unidades DDC (0-rawMax; 0-400 en el PA32QCV), así que cada paso es 1/4 de punto.
 final class DisplayController {
-    private let queue = DispatchQueue(label: "brillosolar.ddc", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "daylux.ddc", qos: .userInitiated)
     private let lock = NSLock()
     private var services: [IOAVService] = []
     private var current: Int?          // último valor escrito, en unidades DDC

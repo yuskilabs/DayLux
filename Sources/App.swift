@@ -2,12 +2,12 @@ import SwiftUI
 import AppKit
 
 @main
-struct BrilloSolarApp: App {
+struct DayLuxApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var engine = Engine.shared
 
     init() {
-        // Modo diagnóstico desde Terminal:  BrilloSolar.app/Contents/MacOS/BrilloSolar --probe
+        // Modo diagnóstico desde Terminal:  DayLux.app/Contents/MacOS/DayLux --probe
         if CommandLine.arguments.contains("--probe") {
             let services = DDC.externalServices()
             print("Pantallas externas encontradas: \(services.count)")
@@ -26,18 +26,14 @@ struct BrilloSolarApp: App {
         MenuBarExtra {
             PanelView().environmentObject(engine)
         } label: {
-            HStack(spacing: 3) {
-                Image(nsImage: engine.autoMode ? MenuBarIcon.filled : MenuBarIcon.outline)
-                if engine.showPercent {
-                    Text("\(Int(engine.brightness.rounded())) %").monospacedDigit()
-                }
-            }
+            Image(nsImage: MenuBarIcon.image(filled: engine.autoMode,
+                                             percent: engine.showPercent ? Int(engine.brightness.rounded()) : nil))
         }
         .menuBarExtraStyle(.window)
     }
 }
 
-/// Recibe las URL brillosolar:// (BetterTouchTool, Atajos, Terminal con «open»).
+/// Recibe las URL daylux:// (y las antiguas brillosolar://) (BetterTouchTool, Atajos, Terminal con «open»).
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { Engine.shared.handle(url: url) }
@@ -175,9 +171,9 @@ struct Banner: View {
         if let img = scheme == .dark ? Self.dark : Self.light {
             Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("BrilloSolar")
+                .accessibilityLabel("DayLux")
         } else {
-            Text("BrilloSolar").font(.system(size: 20, weight: .bold, design: .rounded))
+            Text("DayLux").font(.system(size: 20, weight: .bold, design: .rounded))
         }
     }
 }
@@ -226,7 +222,7 @@ struct SettingsView: View {
                     Text("Teclas de brillo activas. Mayús + Opción: pasos finos").font(.caption2).foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Para las teclas de brillo, activa BrilloSolar en Ajustes del Sistema › Privacidad y seguridad › Monitorización de los dispositivos de entrada.")
+                        Text("Para las teclas de brillo, activa DayLux en Ajustes del Sistema › Privacidad y seguridad › Monitorización de los dispositivos de entrada.")
                             .font(.caption).foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Abrir Privacidad y seguridad") { engine.requestKeysPermission() }.controlSize(.small)
