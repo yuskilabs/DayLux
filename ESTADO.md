@@ -85,3 +85,10 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 ## Ideas pendientes
 
 - Versión simplificada del icono para tamaños pequeños.
+
+En espera (22/12/2026, ideas sacadas de Lunar, Dimly, Crisp y MonitorControl). Alejandro las deja aparcadas para no complicar la app; no proponerlas de nuevo salvo que él las pida:
+- Apagar el monitor con un atajo (negro con capa + brillo 0, o reposo de pantalla de macOS; F13-F19; daylux://off).
+- Brillo por app (cada app asociada a uno de los tres atajos mientras está delante).
+- Contraste por DDC (slider en el panel y valor opcional en los atajos).
+- Perfil ICC en los atajos (solo el perfil de macOS, no el modo del monitor).
+- También ofrecidas y no elegidas: bajar de 0 % por software, cambio de entrada por DDC, atajo para alternar auto/manual y tope nocturno de F2.
