@@ -23,15 +23,20 @@ import AppKit
         pump(4)
         for (m, ap) in [("claro", NSAppearance.Name.aqua), ("oscuro", .darkAqua)] {
             app.appearance = NSAppearance(named: ap)
-            let h = NSHostingView(rootView: PanelView().environmentObject(e))
-            let w = NSWindow(contentRect: NSRect(origin: .zero, size: h.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
-            w.isReleasedWhenClosed = false; w.contentView = h; w.center()
-            shot(w, "\(m)-panel"); w.orderOut(nil)
-            for s in SettingsSection.allCases {
-                SettingsWindow.shared.navigation.section = s
-                SettingsWindow.shared.show()
-                shot(SettingsWindow.shared.window!, "\(m)-\(s)")
+            let nav = SettingsNavigation()
+            func one(_ v: AnyView, _ size: NSSize?, _ name: String) {
+                let h = NSHostingView(rootView: v.environment(\.controlActiveState, .key))
+                let w = NSWindow(contentRect: NSRect(origin: .zero, size: size ?? h.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+                w.isReleasedWhenClosed = false; w.contentView = h; w.center()
+                shot(w, name); w.orderOut(nil)
             }
+            one(AnyView(PanelView().environmentObject(e)), nil, "\(m)-panel")
+            for s in [SettingsSection.curve, .clouds] {
+                nav.section = s
+                one(AnyView(SettingsRootView().environmentObject(e).environmentObject(nav)), NSSize(width: 780, height: 660), "\(m)-\(s)")
+            }
+            SettingsWindow.shared.show(); pump(0.5)
+            print("activa:", NSApp.isActive, "clave:", SettingsWindow.shared.window?.isKeyWindow ?? false)
             SettingsWindow.shared.close(); pump(0.5)
             print("liberada:", SettingsWindow.shared.window == nil)
         }

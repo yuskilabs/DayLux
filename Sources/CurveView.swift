@@ -60,11 +60,14 @@ struct DayCurveView: View {
                     .frame(width: 1.5, height: h)
                     .offset(x: w * nowFraction() - 0.75)
 
-                ForEach(markers()) { m in
-                    Circle().fill(Color.daylux)
-                        .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: editable ? 2 : 1))
-                        .frame(width: editable ? 13 : 6, height: editable ? 13 : 6)
-                        .position(x: w * m.x, y: h - h * shown(m.value) / 100)
+                if editable {
+                    ForEach(markers()) { m in
+                        dot(13).position(x: w * m.x, y: h - h * shown(m.value) / 100)
+                    }
+                } else if n > 1 {
+                    // En el panel solo se marca el momento actual.
+                    let x = w * nowFraction()
+                    dot(9).position(x: x, y: h - h * value(at: index(forX: x, width: w)) / 100)
                 }
 
                 if let hx = hoverX, n > 1 {
@@ -99,6 +102,12 @@ struct DayCurveView: View {
                 }
             }, including: editable ? .all : .none)
         }
+    }
+
+    private func dot(_ size: CGFloat) -> some View {
+        Circle().fill(Color.daylux)
+            .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 2))
+            .frame(width: size, height: size)
     }
 
     // MARK: Datos

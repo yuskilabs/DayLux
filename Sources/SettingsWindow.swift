@@ -169,7 +169,7 @@ private struct Card<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.09)))
     }
 }
@@ -281,7 +281,7 @@ private struct CurveSettings: View {
                           range: 0...100, format: "%.0f %%")
                 Line()
                 SliderRow(title: "Altura del sol para el brillo de noche",
-                          detail: "−6° es el fin del crepúsculo; 0°, la puesta de sol",
+                          detail: "−6°: fin del crepúsculo",
                           value: $engine.darkElevation, range: -18...5, format: "%.0f°")
             }
             Card {
