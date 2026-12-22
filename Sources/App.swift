@@ -124,6 +124,10 @@ struct PanelView: View {
                 Label(String(format: "%.1f°", engine.elevation), systemImage: "angle")
                 Label(engine.day.sunrise.map { timeFormat.string(from: $0) } ?? "–", systemImage: "sunrise")
                 Label(engine.day.sunset.map { timeFormat.string(from: $0) } ?? "–", systemImage: "sunset")
+                if engine.cloudEnabled, let c = engine.cloudCover {
+                    Label(String(format: "%.0f %%", c), systemImage: c >= 60 ? "cloud.fill" : (c >= 20 ? "cloud.sun" : "sun.max"))
+                        .help(engine.cloudStatus)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -210,6 +214,23 @@ struct SettingsView: View {
             Text("Si mantienes un ajuste manual 2 minutos, se guarda como punto de la curva.")
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Toggle("Borrar el ajuste manual cada mañana", isOn: $engine.resetOffsetDaily)
+            Text(engine.learnFromAdjustments && engine.resetOffsetDaily
+                 ? "Al amanecer la curva vuelve a la normalidad. Ojo: con «Aprender de mis ajustes», un ajuste mantenido 2 minutos ya se ha guardado en la curva y no se borra."
+                 : "Al amanecer se quita el ajuste manual y la curva vuelve a la normalidad (útil tras un día nublado).")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Toggle("Bajar el brillo si está nublado", isOn: $engine.cloudEnabled)
+            if engine.cloudEnabled {
+                row("Reducción con cielo cubierto", value: $engine.cloudStrength, range: 0...60, format: "%.0f %%")
+                Text("Baja el brillo por encima del mínimo según la nubosidad (desde el 20 % de nubes). Datos de Open-Meteo para tu ubicación cada 30 min; necesita internet.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !engine.cloudStatus.isEmpty {
+                    Text(engine.cloudStatus).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
             row("Altura del sol para el brillo de noche", value: $engine.darkElevation, range: -18...5, format: "%.0f°")
             Text("Con el sol por debajo de esta altura se usa el brillo mínimo. −6° = fin del crepúsculo, unos 25-30 min después de la puesta; 0° = justo en la puesta.")
                 .font(.caption2).foregroundStyle(.secondary)

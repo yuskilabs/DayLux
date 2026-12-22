@@ -1,6 +1,6 @@
 # DayLux (antes BrilloSolar): estado del proyecto
 
-Última actualización: 20/12/2026 · última versión: **2.1.0**
+Última actualización: 20/12/2026 · última versión: **2.2.0**
 
 ## Qué es
 
@@ -58,6 +58,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - Panel con gráfica del día, elevación del sol, amanecer y ocaso. Abrir al iniciar sesión. Redetección al despertar o reconectar.
 - Icono: logo DayLux (arco afilado con sol), versión clara y oscura.
 - Aviso de DDC en el panel y copia de seguridad de ajustes en un .json (2.1.0).
+- Opciones para días nublados: nubosidad de Open-Meteo y borrado del ajuste manual cada mañana (2.2.0).
 
 ## Historial
 
@@ -80,6 +81,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://`. Scripts de la marca en assets/marca/.
 - 2.0.1: vuelven los sliders «Brillo mínimo (noche)» y «Brillo máximo (mediodía)» en Ajustes, conectados a la curva (mueven sus puntos de noche y mediodía y escalan los intermedios en proporción). «Sol a partir del cual es noche» pasa a llamarse «Altura del sol para el brillo de noche», con explicación.
 - 2.0.2: se quitan las URL antiguas brillosolar:// (Alejandro no las usa); solo queda daylux://.
+- 2.2.0 (22/12/2026): opción «Bajar el brillo si está nublado» (Open-Meteo, nubosidad por horas cada 30 min, interpolada; reducción sobre lo que queda por encima del mínimo de noche, lineal del 20 al 100 % de nubes, 25 % por defecto; sin datos en 3 h no se aplica; aprender o «Añadir a la curva» guarda el valor de cielo despejado). Opción «Borrar el ajuste manual cada mañana» (al amanecer, una vez al día). Nubosidad en el panel junto a amanecer/ocaso. Alejandro la pidió tras un día nublado aunque antes la había descartado; la probará y se ajusta si no va bien.
 - 2.1.0: se quita el registro detallado de teclas (cada pulsación HID, event tap, atajo y el monitor pasivo de diagnóstico); quedan solo líneas de arranque y permisos. Aviso en el panel si el monitor no responde por DDC (no detectado, sin lectura, deja de responder en 2 comprobaciones seguidas de cada minuto o 3 escrituras fallidas), con botón «Reintentar» y nueva búsqueda automática cada minuto; no se comprueba con las pantallas en reposo. «Exportar ajustes…» e «Importar ajustes…» en Ajustes › Copia de seguridad (archivo .json con curva, atajos y ajustes; todos los campos opcionales).
 
 ## Ideas pendientes

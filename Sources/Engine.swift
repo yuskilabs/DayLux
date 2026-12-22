@@ -60,6 +60,18 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var learnFromAdjustments = false { didSet { save(learnFromAdjustments, "learn") } }
     @Published var presets = BrightnessPreset.defaults { didSet { if !loading { saveJSON(presets, "presets") } } }
     @Published var showPercent = false      { didSet { save(showPercent, "showPercent") } }
+    /// Borra el ajuste manual sobre la curva al amanecer de cada día.
+    @Published var resetOffsetDaily = false { didSet { save(resetOffsetDaily, "resetOffsetDaily"); if resetOffsetDaily && !loading { markResetDone() } } }
+    /// Baja la curva cuando está nublado (datos de Open-Meteo).
+    @Published var cloudEnabled = false     { didSet { save(cloudEnabled, "cloudEnabled"); if !loading { cloudEnabled ? fetchClouds() : settingsChanged() } } }
+    /// Reducción (en %) del brillo por encima del mínimo con el cielo totalmente cubierto.
+    @Published var cloudStrength = 25.0     { didSet { save(cloudStrength, "cloudStrength"); settingsChanged() } }
+    /// Nubosidad actual (0-100) o nil si no hay datos.
+    @Published var cloudCover: Double?
+    @Published var cloudStatus = ""
+    private var cloudHours: [(date: Date, cover: Double)] = []
+    private var cloudFetched: Date?
+    private var cloudTimer: Timer?
     private var learnWork: DispatchWorkItem?
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
 
@@ -84,9 +96,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
         healthTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.checkHealth() }
         display.onWriteResult = { [weak self] ok in self?.writeResult(ok) }
+        cloudTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in self?.fetchClouds() }
+        fetchClouds()
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self?.fetchClouds(onlyIfStale: true) }
         }
         ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screensAsleep = true
@@ -142,6 +157,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         learnFromAdjustments = b("learn") ?? learnFromAdjustments
         showPercent = b("showPercent") ?? showPercent
+        resetOffsetDaily = b("resetOffsetDaily") ?? resetOffsetDaily
+        cloudEnabled = b("cloudEnabled") ?? cloudEnabled
+        cloudStrength = d("cloudStrength") ?? cloudStrength
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -161,7 +179,92 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     var autoTarget: Double {
-        min(100, max(0, curveValue(elevation: elevation, afternoon: isAfternoon(Date())) + manualOffset))
+        let now = Date()
+        return min(100, max(0, cloudAdjusted(curveValue(elevation: elevation, afternoon: isAfternoon(now)), at: now) + manualOffset))
+    }
+
+    // MARK: Nubosidad
+    /// Fracción (0-1) en que se reduce el brillo por encima del mínimo por las nubes.
+    /// Por debajo del 20 % de nubes no se toca; con el cielo cubierto se aplica la reducción completa.
+    func cloudReduction(at date: Date) -> Double {
+        guard cloudEnabled, let c = cover(at: date) else { return 0 }
+        return min(0.9, max(0, cloudStrength / 100)) * min(1, max(0, (c - 20) / 80))
+    }
+
+    /// Brillo de la curva con la corrección por nubes. El mínimo de noche no cambia.
+    func cloudAdjusted(_ v: Double, at date: Date) -> Double {
+        let r = cloudReduction(at: date)
+        let n = curve.night
+        guard r > 0, v > n else { return v }
+        return n + (v - n) * (1 - r)
+    }
+
+    /// Nubosidad interpolada entre las horas de la previsión (nil si no hay datos recientes).
+    private func cover(at date: Date) -> Double? {
+        guard let f = cloudFetched, Date().timeIntervalSince(f) < 3 * 3600, !cloudHours.isEmpty else { return nil }
+        guard let j = cloudHours.firstIndex(where: { $0.date > date }) else { return nil }
+        guard j > 0 else { return cloudHours[0].cover }
+        let a = cloudHours[j - 1], b = cloudHours[j]
+        let k = date.timeIntervalSince(a.date) / b.date.timeIntervalSince(a.date)
+        return a.cover + (b.cover - a.cover) * k
+    }
+
+    private struct OpenMeteo: Decodable {
+        struct Hourly: Decodable { let time: [Double]; let cloud_cover: [Double?] }
+        let hourly: Hourly
+    }
+
+    /// Descarga la nubosidad por horas de Open-Meteo (gratis, sin clave). Cada 30 minutos.
+    func fetchClouds(onlyIfStale: Bool = false) {
+        guard cloudEnabled else { return }
+        if onlyIfStale, let f = cloudFetched, Date().timeIntervalSince(f) < 20 * 60 { return }
+        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=cloud_cover&past_days=1&forecast_days=2&timeformat=unixtime&timezone=GMT",
+                       latitude, longitude)
+        guard let url = URL(string: s) else { return }
+        if cloudFetched == nil { cloudStatus = "Consultando la nubosidad…" }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
+            let parsed = data.flatMap { try? JSONDecoder().decode(OpenMeteo.self, from: $0) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard let h = parsed?.hourly else {
+                    Log.write("nubosidad: error al consultar Open-Meteo (\(error?.localizedDescription ?? "respuesta no válida"))")
+                    if self.cover(at: Date()) == nil { self.cloudStatus = "Sin datos de nubosidad (¿sin internet?)"; self.cloudCover = nil }
+                    return
+                }
+                self.cloudHours = zip(h.time, h.cloud_cover).compactMap { t, c in c.map { (date: Date(timeIntervalSince1970: t), cover: $0) } }
+                self.cloudFetched = Date()
+                self.updateCloudStatus()
+                self.rebuildCurve()
+                self.apply()
+            }
+        }.resume()
+    }
+
+    private func updateCloudStatus() {
+        cloudCover = cover(at: Date())
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        if let c = cloudCover {
+            let r = cloudReduction(at: Date()) * 100
+            cloudStatus = String(format: "Nubes ahora: %.0f %% · brillo −%.0f %% · Open-Meteo, %@", c, r, f.string(from: cloudFetched ?? Date()))
+        } else {
+            cloudStatus = "Sin datos de nubosidad"
+        }
+    }
+
+    // MARK: Ajuste manual: borrado diario
+    private static let dayFormat: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
+    private func markResetDone() { defaults.set(Self.dayFormat.string(from: Date()), forKey: "offsetResetDay") }
+
+    /// Al amanecer (cuando el sol supera la altura de noche), una vez al día.
+    private func dailyResetIfNeeded() {
+        guard resetOffsetDaily, elevation > darkElevation else { return }
+        let today = Self.dayFormat.string(from: Date())
+        guard defaults.string(forKey: "offsetResetDay") != today else { return }
+        defaults.set(today, forKey: "offsetResetDay")
+        guard abs(manualOffset) >= 0.01 else { return }
+        learnWork?.cancel()
+        Log.write(String(format: "ajuste manual borrado al amanecer (era %+.1f)", manualOffset))
+        manualOffset = 0
     }
 
     private func recomputeDay(force: Bool = false) {
@@ -184,8 +287,10 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func rebuildCurve() {
         curvePoints = daySamples.enumerated().map { i, e in
-            min(100, max(0, curveValue(elevation: e, afternoon: i > noonIndex) + manualOffset))
+            let t = dayStart.addingTimeInterval(Double(i) * Self.sampleStep)
+            return min(100, max(0, cloudAdjusted(curveValue(elevation: e, afternoon: i > noonIndex), at: t) + manualOffset))
         }
+        if cloudEnabled { updateCloudStatus() }
     }
 
     private func settingsChanged() {
@@ -199,11 +304,17 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         updateLocationText()
         recomputeDay(force: true)
         apply(force: true)
+        cloudLocationWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.fetchClouds() }
+        cloudLocationWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
     }
+    private var cloudLocationWork: DispatchWorkItem?
 
     // MARK: Bucle
     private func tick() {
         recomputeDay()
+        dailyResetIfNeeded()
         apply()
     }
 
@@ -223,7 +334,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         brightness = v
         if autoMode {
             // Se aprende como desplazamiento sobre la curva (como el ajuste manual de Lunar).
-            let offset = v - curveValue(elevation: elevation, afternoon: isAfternoon(Date()))
+            let now = Date()
+            let offset = v - cloudAdjusted(curveValue(elevation: elevation, afternoon: isAfternoon(now)), at: now)
             loading = true; manualOffset = offset; loading = false
             defaults.set(offset, forKey: "manualOffset")
             rebuildCurve()
@@ -256,8 +368,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     func addCurrentToCurve() {
         learnWork?.cancel()
         var c = curve
-        c.set(t: tFor(elevation: elevation), value: brightness, afternoon: isAfternoon(Date()))
-        Log.write(String(format: "curva: punto añadido (t=%.2f, %.1f %%)", tFor(elevation: elevation), brightness))
+        // Con nubes, el punto se guarda como brillo de cielo despejado para no estropear la curva.
+        let r = cloudReduction(at: Date())
+        var value = brightness
+        if r > 0, brightness > c.night { value = min(100, c.night + (brightness - c.night) / (1 - r)) }
+        c.set(t: tFor(elevation: elevation), value: value, afternoon: isAfternoon(Date()))
+        Log.write(String(format: "curva: punto añadido (t=%.2f, %.1f %%, nubes −%.0f %%)", tFor(elevation: elevation), value, r * 100))
         loading = true; manualOffset = 0; loading = false
         defaults.set(0.0, forKey: "manualOffset")
         curve = c
@@ -384,7 +500,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             autoMode: autoMode, smoothTransitions: smoothTransitions, ddcMax: ddcMax,
             useSystemLocation: useSystemLocation, latitude: latitude, longitude: longitude,
             keysEnabled: keysEnabled, plainFKeys: plainFKeys, keyStep: keyStep,
-            learnFromAdjustments: learnFromAdjustments, showPercent: showPercent)
+            learnFromAdjustments: learnFromAdjustments, showPercent: showPercent,
+            resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let panel = NSSavePanel()
         panel.title = "Exportar ajustes de DayLux"
@@ -431,6 +548,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.keyStep { keyStep = v }
         if let v = b.learnFromAdjustments { learnFromAdjustments = v }
         if let v = b.showPercent { showPercent = v }
+        if let v = b.resetOffsetDaily { resetOffsetDaily = v }
+        if let v = b.cloudStrength { cloudStrength = v }
+        if let v = b.cloudEnabled { cloudEnabled = v }
         if let v = b.autoMode { autoMode = v }
         Log.write("ajustes importados de \(url.lastPathComponent)")
         alert("Ajustes importados", "Se han cargado la curva, los atajos y los ajustes de «\(url.lastPathComponent)».")
@@ -564,4 +684,7 @@ struct SettingsBackup: Codable {
     var keyStep: Double?
     var learnFromAdjustments: Bool?
     var showPercent: Bool?
+    var resetOffsetDaily: Bool?
+    var cloudEnabled: Bool?
+    var cloudStrength: Double?
 }
