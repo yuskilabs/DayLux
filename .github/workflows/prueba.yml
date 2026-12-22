@@ -23,4 +23,4 @@ jobs:
       - run: |
           rm -rf tmpsrc
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git push
+          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git pull -q --rebase origin claude/project-thread-w45ukq && git push
