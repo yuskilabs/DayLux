@@ -1,0 +1,26 @@
+name: Prueba visual
+on:
+  push:
+    branches: [claude/project-thread-w45ukq]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build.sh
+      - run: |
+          mkdir -p tmpsrc shots
+          cp Sources/*.swift prueba/Shot.swift tmpsrc/
+          sed -i '' 's/^@main$//' tmpsrc/App.swift
+          swiftc -parse-as-library -target arm64-apple-macos13.0 -import-objc-header Sources/Bridging.h \
+            -framework IOKit -framework CoreLocation -framework ServiceManagement -framework SwiftUI -framework AppKit \
+            tmpsrc/*.swift -o build/DayLux.app/Contents/MacOS/DayLux
+          (build/DayLux.app/Contents/MacOS/DayLux & P=$!; (sleep 150; kill $P 2>/dev/null) & wait $P) || true
+          ls -la shots
+      - run: |
+          rm -rf tmpsrc
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git push

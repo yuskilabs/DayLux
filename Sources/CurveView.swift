@@ -45,21 +45,23 @@ struct DayCurveView: View {
                             .offset(y: h - h * Double(v) / 100)
                     }
                 }
+                let line = curvePath(w: w, h: h)
                 Path { p in
                     guard n > 1 else { return }
-                    for i in 0..<n {
-                        let pt = CGPoint(x: w * Double(i) / Double(n - 1), y: h - h * value(at: i) / 100)
-                        if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-                    }
+                    p.addPath(line)
+                    p.addLine(to: CGPoint(x: w, y: h))
+                    p.addLine(to: CGPoint(x: 0, y: h))
+                    p.closeSubpath()
                 }
-                .stroke(Color.orange, lineWidth: 2)
+                .fill(Self.gradient).opacity(0.16)
+                line.stroke(Self.gradient, lineWidth: 2.5)
 
-                Rectangle().fill(Color.accentColor)
-                    .frame(width: 2, height: h)
-                    .offset(x: w * nowFraction() - 1)
+                Rectangle().fill(Color.primary.opacity(0.45))
+                    .frame(width: 1.5, height: h)
+                    .offset(x: w * nowFraction() - 0.75)
 
                 ForEach(markers()) { m in
-                    Circle().fill(Color.orange)
+                    Circle().fill(Color.daylux)
                         .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: editable ? 2 : 1))
                         .frame(width: editable ? 13 : 6, height: editable ? 13 : 6)
                         .position(x: w * m.x, y: h - h * shown(m.value) / 100)
@@ -100,6 +102,21 @@ struct DayCurveView: View {
     }
 
     // MARK: Datos
+
+    private static let gradient = LinearGradient(colors: [Color(red: 0.95, green: 0.33, blue: 0.18),
+                                                          Color(red: 1.0, green: 0.75, blue: 0.18)],
+                                                 startPoint: .leading, endPoint: .trailing)
+
+    private func curvePath(w: CGFloat, h: CGFloat) -> Path {
+        let n = engine.daySamples.count
+        return Path { p in
+            guard n > 1 else { return }
+            for i in 0..<n {
+                let pt = CGPoint(x: w * Double(i) / Double(n - 1), y: h - h * value(at: i) / 100)
+                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+        }
+    }
 
     private func shown(_ v: Double) -> Double {
         min(100, max(0, v + (includeOffset ? engine.manualOffset : 0)))
@@ -226,65 +243,5 @@ struct DayCurveView: View {
         let p = CurvePoint(t: t, value: valueFor(y: loc.y, h: h))
         if i > engine.noonIndex { c.afternoon.append(p) } else { c.morning.append(p) }
         engine.curve = c
-    }
-}
-
-// MARK: - Ventana del editor
-
-final class CurveEditorWindow {
-    static let shared = CurveEditorWindow()
-    private var window: NSWindow?
-
-    func show() {
-        if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 480),
-                             styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                             backing: .buffered, defer: false)
-            w.title = "Curva de brillo"
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: CurveEditorView().environmentObject(Engine.shared))
-            w.center()
-            window = w
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    func close() { window?.close() }
-}
-
-struct CurveEditorView: View {
-    @EnvironmentObject var engine: Engine
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Curva de brillo").font(.title3.weight(.semibold))
-            HStack(alignment: .top, spacing: 6) {
-                VStack {
-                    Text("100").frame(maxHeight: .infinity, alignment: .top)
-                    Text("50")
-                    Text("0").frame(maxHeight: .infinity, alignment: .bottom)
-                }
-                .font(.caption2).foregroundStyle(.secondary).frame(width: 24, height: 320)
-                VStack(spacing: 4) {
-                    DayCurveView(editable: true, includeOffset: false).frame(height: 320)
-                    HStack {
-                        Text("0 h"); Spacer(); Text("6 h"); Spacer(); Text("12 h"); Spacer(); Text("18 h"); Spacer(); Text("24 h")
-                    }
-                    .font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-            Text("Clic en la curva: añadir punto · Arrastrar: mover · Doble clic: borrar. La mañana y la tarde son independientes. Los puntos se guardan por altura del sol, así que la curva se adapta sola a cada estación.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle("Aprender de mis ajustes (si ajustas a mano y lo dejas así 2 minutos, se añade un punto)", isOn: $engine.learnFromAdjustments)
-            HStack {
-                Button("Restablecer curva") { engine.curve = .standard }
-                Spacer()
-                Button("Cerrar") { CurveEditorWindow.shared.close() }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(minWidth: 640, minHeight: 470)
     }
 }

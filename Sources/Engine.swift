@@ -36,7 +36,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var noonIndex = 360
     static let sampleStep: TimeInterval = 120
     @Published var locationText = ""
-    @Published var showSettings = false
 
     // MARK: Ajustes (se guardan solos)
     @Published var autoMode = true          { didSet { save(autoMode, "autoMode"); apply(force: true) } }
