@@ -1,12 +1,7 @@
 #!/bin/bash
-# Compila DayLux.app. Requiere las Command Line Tools de Xcode (xcode-select --install).
+# Compila DayLux.app para Apple Silicon (también desde un Mac Intel). Requiere las Command Line Tools de Xcode (xcode-select --install).
 set -euo pipefail
 cd "$(dirname "$0")"
-
-if [ "$(uname -m)" != "arm64" ]; then
-  echo "Esta versión es para Macs con Apple Silicon (M1/M2/M3/M4)."
-  exit 1
-fi
 
 APP="build/DayLux.app"
 rm -rf build

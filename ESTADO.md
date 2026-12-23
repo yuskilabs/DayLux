@@ -12,7 +12,7 @@ App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC
 
 ## Cómo se compila y se entrega (flujo actual, desde el 20/12/2026)
 
-1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-latest`) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`DayLux_vX.Y.Z.zip` + `VERSION.txt`).
+1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-26-intel` desde el 23/12/2026, que genera la app para Apple Silicon; los `macos-latest` se quedaban sin máquinas y fallaban tras 15-20 min en cola) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`DayLux_vX.Y.Z.zip` + `VERSION.txt`).
 2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/DayLux` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`DayLux_vX.Y.Z.zip`).
 3. Alejandro lo descomprime y sustituye la app en Aplicaciones él mismo.
 4. **No se escribe nada en el Mac de Alejandro**: ni la carpeta `~/Downloads/Apps/BrilloSolar-build` ni los `.command` (Instalar, Gatekeeper, Diagnostico) se usan ya.
