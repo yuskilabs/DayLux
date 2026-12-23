@@ -1,0 +1,61 @@
+name: Prueba
+on:
+  push:
+    branches: [claude/project-thread-p1l6of]
+permissions:
+  contents: write
+jobs:
+  prueba:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Importar el certificado de firma
+        env:
+          SIGN_P12: ${{ secrets.SIGN_P12 }}
+          SIGN_P12_PASSWORD: ${{ secrets.SIGN_P12_PASSWORD }}
+        run: |
+          if [ -z "$SIGN_P12" ]; then
+            echo "::warning::Sin certificado (secreto SIGN_P12): se firma ad hoc y el permiso de teclas se perderá en cada versión."
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/firma.keychain-db"
+          security create-keychain -p temporal "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p temporal "$KC"
+          echo "$SIGN_P12" | base64 --decode > "$RUNNER_TEMP/firma.p12"
+          security import "$RUNNER_TEMP/firma.p12" -k "$KC" -P "$SIGN_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k temporal "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          # El nombre y el certificado salen del propio secreto: para cambiar de firma basta con cambiar los secretos.
+          security find-certificate -a -p "$KC" > "$RUNNER_TEMP/firma.cer.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/firma.cer.pem"
+          security find-identity -p codesigning "$KC"
+          ID=$(security find-identity -v -p codesigning "$KC" | awk '/[0-9]+\)/ {print $2; exit}')
+          if [ -z "$ID" ]; then echo "::error::El secreto SIGN_P12 no contiene un certificado de firma válido."; exit 1; fi
+          rm -f "$RUNNER_TEMP/firma.p12"
+          echo "SIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+      - run: bash build.sh
+      - if: always()
+        run: |
+          mkdir -p tmpsrc shots; D=shots
+          cp Sources/*.swift prueba/Shot.swift tmpsrc/
+          sed -i '' 's/^@main$//' tmpsrc/App.swift
+          sed -i '' -e 's/static func externalServices(/static func realServices(/' -e 's/static func write(/static func realWrite(/' -e 's/static func read(/static func realRead(/' tmpsrc/DDC.swift
+          echo 'extension Engine { func setReturnForTest(_ d: Date) { returnDate = d } }' >> tmpsrc/Engine.swift
+          echo 'extension Updater { func setForTest(_ s: State) { state = s } }' >> tmpsrc/Updater.swift
+          swiftc -parse-as-library -target x86_64-apple-macos13.0 -import-objc-header Sources/Bridging.h tmpsrc/*.swift -o build/DayLux.app/Contents/MacOS/DayLux
+          codesign --force --sign - build/DayLux.app
+          open -n build/DayLux.app --args "$PWD/$D"
+          for i in $(seq 1 600); do
+            if [ -f $D/req ]; then read N NAME < $D/req || true; screencapture -x -o -l "$N" "$D/$NAME.png"; rm -f $D/req; fi
+            grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.2
+          done
+          cat $D/log.txt; rm -rf tmpsrc; defaults delete com.yuskilabs.daylux || true
+          grep -q "^fin" $D/log.txt && ! grep -q FALLO $D/log.txt
+      - if: always()
+        run: bash prueba/e2e.sh 2>&1 | tee shots/e2e.txt; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git push
