@@ -81,3 +81,12 @@ struct BrightnessPreset: Codable, Equatable, Identifiable {
                            BrightnessPreset(name: "Normal", value: 50),
                            BrightnessPreset(name: "Fotos", value: 100)]
 }
+
+/// Brillo fijo para una app mientras está delante.
+struct AppRule: Codable, Equatable, Identifiable {
+    var bundleID: String
+    var name: String
+    var value: Double
+
+    var id: String { bundleID }
+}

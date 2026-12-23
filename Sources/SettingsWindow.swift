@@ -1,16 +1,17 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 extension Color {
-    /// Naranja de la marca (interruptores, sliders y sección elegida).
+    /// Naranja de la marca: solo en interruptores, sliders y la curva (los textos van en negro o blanco).
     static let daylux = Color(red: 0.96, green: 0.53, blue: 0.12)
 }
 
 // MARK: - Ventana
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case curve = "Curva", clouds = "Días nublados", presets = "Atajos"
-    case keyboard = "Teclado", monitor = "Monitor", general = "General"
+    case curve = "Curva", clouds = "Días nublados", apps = "Apps", presets = "Atajos"
+    case keyboard = "Teclado", monitor = "Monitor", general = "General", about = "Acerca de"
 
     var id: String { rawValue }
 
@@ -18,10 +19,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .curve: return "sun.max.fill"
         case .clouds: return "cloud.fill"
+        case .apps: return "square.grid.2x2.fill"
         case .presets: return "slider.horizontal.3"
         case .keyboard: return "keyboard.fill"
         case .monitor: return "display"
         case .general: return "gearshape.fill"
+        case .about: return "info"
         }
     }
 
@@ -29,10 +32,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .curve: return .daylux
         case .clouds: return Color(red: 0.29, green: 0.56, blue: 0.85)
+        case .apps: return Color(red: 0.27, green: 0.69, blue: 0.40)
         case .presets: return Color(red: 0.63, green: 0.36, blue: 0.84)
         case .keyboard: return Color(red: 0.42, green: 0.45, blue: 0.50)
         case .monitor: return Color(red: 0.16, green: 0.63, blue: 0.60)
         case .general: return Color(red: 0.56, green: 0.56, blue: 0.58)
+        case .about: return Color(red: 0.26, green: 0.49, blue: 0.72)
         }
     }
 }
@@ -110,7 +115,6 @@ struct SettingsRootView: View {
             .background(Color(nsColor: .windowBackgroundColor))
         }
         .ignoresSafeArea()
-        .tint(.daylux)
         .toggleStyle(.switch)
         .background(
             // La app no tiene barra de menús: ⌘W cierra la ventana desde aquí.
@@ -130,12 +134,12 @@ struct SettingsRootView: View {
                             .foregroundStyle(.white)
                             .frame(width: 24, height: 24)
                             .background(RoundedRectangle(cornerRadius: 6)
-                                .fill(selected ? Color.white.opacity(0.25) : s.color))
-                        Text(s.rawValue).foregroundStyle(selected ? Color.white : Color.primary)
+                                .fill(s.color))
+                        Text(s.rawValue).fontWeight(selected ? .medium : .regular)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(selected ? Color.daylux : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(selected ? 0.11 : 0)))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -153,10 +157,12 @@ struct SettingsRootView: View {
         switch navigation.section {
         case .curve: CurveSettings()
         case .clouds: CloudSettings()
+        case .apps: AppSettings()
         case .presets: PresetSettings()
         case .keyboard: KeyboardSettings()
         case .monitor: MonitorSettings()
         case .general: GeneralSettings()
+        case .about: AboutView()
         }
     }
 }
@@ -215,7 +221,7 @@ private struct ToggleRow: View {
     }
 
     var body: some View {
-        Row(title, detail) { Toggle(title, isOn: $isOn).labelsHidden() }
+        Row(title, detail) { Toggle(title, isOn: $isOn).labelsHidden().tint(.daylux) }
     }
 }
 
@@ -228,7 +234,7 @@ private struct SliderRow: View {
 
     var body: some View {
         Row(title, detail) {
-            Slider(value: $value, in: range) { Text(title) }.labelsHidden().frame(width: 180)
+            Slider(value: $value, in: range) { Text(title) }.labelsHidden().tint(.daylux).frame(width: 180)
             Text(String(format: format, value)).monospacedDigit().foregroundStyle(.secondary)
                 .frame(width: 46, alignment: .trailing)
         }
@@ -335,6 +341,107 @@ private struct CloudSettings: View {
     }
 }
 
+// MARK: - Apps
+
+/// Icono de una app instalada (genérico si ya no está).
+struct AppIcon: View {
+    var bundleID: String
+    var size: CGFloat
+
+    var body: some View {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        Image(nsImage: url.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .applicationBundle))
+            .resizable().frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct AppSettings: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Card {
+                if engine.appRules.isEmpty {
+                    Text("Todavía no hay ninguna app. Añade una y elige su brillo.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 14).padding(.vertical, 22)
+                }
+                ForEach(engine.appRules) { rule in
+                    HStack(spacing: 12) {
+                        AppIcon(bundleID: rule.bundleID, size: 26)
+                        Text(rule.name).lineLimit(1).frame(width: 130, alignment: .leading)
+                        Slider(value: value(of: rule), in: 0...100) { Text("Brillo de \(rule.name)") }
+                            .labelsHidden().tint(.daylux)
+                        Text(String(format: "%.0f %%", rule.value)).monospacedDigit().foregroundStyle(.secondary)
+                            .frame(width: 46, alignment: .trailing)
+                        Button { engine.appRules.removeAll { $0.id == rule.id } } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Quitar \(rule.name)")
+                        .accessibilityLabel("Quitar \(rule.name)")
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    if rule.id != engine.appRules.last?.id { Line() }
+                }
+            }
+            Menu("Añadir app") {
+                ForEach(openApps(), id: \.bundleID) { app in
+                    Button(app.name) { add(app) }
+                }
+                Divider()
+                Button("Elegir otra…") { DispatchQueue.main.async { choose() } }
+            }
+            .fixedSize()
+            Note("Mientras la app está delante se usa su brillo, también en modo manual. Al cambiar de app vuelve la curva o el brillo que tenías. Si lo mueves con F1/F2 o el panel, el cambio dura hasta que salgas de la app.")
+        }
+    }
+
+    private func value(of rule: AppRule) -> Binding<Double> {
+        Binding(get: { rule.value }, set: { v in
+            if let i = engine.appRules.firstIndex(where: { $0.id == rule.id }), engine.appRules[i].value != v.rounded() {
+                engine.appRules[i].value = v.rounded()
+            }
+        })
+    }
+
+    /// Apps abiertas que aún no están en la lista.
+    private func openApps() -> [AppRule] {
+        var seen = Set(engine.appRules.map(\.bundleID))
+        if let own = Bundle.main.bundleIdentifier { seen.insert(own) }
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app in
+                guard let id = app.bundleIdentifier, seen.insert(id).inserted else { return nil }
+                return AppRule(bundleID: id, name: app.localizedName ?? id, value: 0)
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func add(_ app: AppRule) {
+        guard app.bundleID != Bundle.main.bundleIdentifier,
+              !engine.appRules.contains(where: { $0.bundleID == app.bundleID }) else { return }
+        var rule = app
+        rule.value = engine.brightness.rounded()    // parte del brillo actual
+        engine.appRules.append(rule)
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.title = "Elegir una app"
+        panel.prompt = "Añadir"
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK, let url = panel.url,
+              let id = Bundle(url: url)?.bundleIdentifier else { return }
+        var name = FileManager.default.displayName(atPath: url.path)
+        if name.hasSuffix(".app") { name.removeLast(4) }
+        add(AppRule(bundleID: id, name: name, value: 0))
+    }
+}
+
 // MARK: - Atajos
 
 private struct PresetSettings: View {
@@ -350,7 +457,7 @@ private struct PresetSettings: View {
                         Slider(value: Binding(get: { p.value }, set: { p.value = $0.rounded() }), in: 0...100) {
                             Text("Brillo")
                         }
-                        .labelsHidden()
+                        .labelsHidden().tint(.daylux)
                         Text(String(format: "%.0f %%", p.value)).monospacedDigit().foregroundStyle(.secondary)
                             .frame(width: 46, alignment: .trailing)
                     }
@@ -451,8 +558,6 @@ private struct MonitorSettings: View {
 private struct GeneralSettings: View {
     @EnvironmentObject var engine: Engine
 
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Card {
@@ -479,9 +584,6 @@ private struct GeneralSettings: View {
                     Button("Exportar…") { DispatchQueue.main.async { engine.exportSettings() } }
                 }
             }
-            Card {
-                Row("Versión") { Text("DayLux \(version)").foregroundStyle(.secondary) }
-            }
         }
     }
 
@@ -491,5 +593,58 @@ private struct GeneralSettings: View {
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)
             .frame(width: 100)
+    }
+}
+
+// MARK: - Acerca de
+
+private struct AboutView: View {
+    @Environment(\.colorScheme) private var scheme
+
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 96, height: 96)
+                    .accessibilityHidden(true)
+                Text("DayLux").font(.title.weight(.semibold))
+                Text("Versión \(version)").foregroundStyle(.secondary)
+                Text("El brillo de tu monitor, al ritmo del sol.").padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+
+            Card {
+                VStack(spacing: 10) {
+                    Text("Creado por").font(.caption).foregroundStyle(.secondary)
+                    if let logo {
+                        Image(nsImage: logo).resizable().aspectRatio(contentMode: .fit)
+                            .frame(width: 190)
+                            .accessibilityLabel("Yuski Labs")
+                    } else {
+                        Text("Yuski Labs").font(.title3.weight(.semibold))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+            }
+
+            Card {
+                Row("Código fuente") { link("GitHub", "https://github.com/yuskilabs/DayLux") }
+                Line()
+                Row("Datos de nubosidad") { link("Open-Meteo (CC BY 4.0)", "https://open-meteo.com") }
+            }
+        }
+    }
+
+    private var logo: NSImage? {
+        Bundle.main.url(forResource: scheme == .dark ? "yuskilabs-oscuro" : "yuskilabs-claro", withExtension: "svg")
+            .flatMap { NSImage(contentsOf: $0) }
+    }
+
+    private func link(_ title: String, _ address: String) -> some View {
+        Button(title) { if let url = URL(string: address) { NSWorkspace.shared.open(url) } }
     }
 }

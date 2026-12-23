@@ -18,10 +18,11 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
   - *Bajar el brillo si está nublado*: consulta cada 30 minutos la nubosidad por horas de [Open-Meteo](https://open-meteo.com) (gratis, sin clave; se envían las coordenadas redondeadas a dos decimales) y baja el brillo por encima del mínimo de noche. Por debajo del 20 % de nubes no cambia nada; con el cielo cubierto aplica la reducción elegida (25 % por defecto, hasta 60 %). La gráfica del panel muestra la curva con las nubes y el editor, la de cielo despejado. Sin datos durante 3 horas, se usa la curva normal.
   - *Borrar el ajuste manual cada mañana*: al amanecer se quita la corrección manual sobre la curva. Con «Aprender de mis ajustes», un ajuste mantenido 2 minutos ya se ha guardado como punto y no se borra; con nubes, ese punto se guarda como brillo de cielo despejado.
 - **Atajos de brillo.** Tres botones en el panel con nombre y porcentaje a tu gusto (por defecto Series 10 %, Normal 50 % y Fotos 100 %). Para volver a la curva solar, se activa «Automático según el sol».
+- **Brillo por app.** En *Ajustes › Apps* se añade una app y se elige su brillo. Mientras está delante se usa ese brillo, también en modo manual; al cambiar de app vuelve la curva o el brillo que hubiera. Si se mueve con F1/F2 o el panel, el cambio dura hasta salir de la app y no afecta a la curva ni a «Aprender de mis ajustes».
 - **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en *Ajustes › Teclado* (de 1 a 10 %; por defecto 16 pasos). Con Mayúsculas + Opción, los pasos son finos.
 - **Icono** con versión clara y oscura (formato Icon Composer de macOS 26) e icono de la barra con el mismo logo en monocromo.
 - **Panel en la barra de menús** con lo esencial: brillo, automático, atajos, gráfica del día (al pasar el ratón muestra hora, brillo y altura del sol), amanecer, ocaso y nubes. Opción de mostrar el % junto al icono.
-- **Ventana de ajustes** con barra lateral y seis secciones: Curva, Días nublados, Atajos, Teclado, Monitor y General.
+- **Ventana de ajustes** con barra lateral y ocho secciones: Curva, Días nublados, Apps, Atajos, Teclado, Monitor, General y Acerca de.
 - **Control por URL** para BetterTouchTool, Atajos o Terminal (`open "daylux://…"`):
 
   | URL | Acción |
