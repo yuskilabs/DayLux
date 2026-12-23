@@ -588,6 +588,15 @@ private struct MonitorSettings: View {
                         .frame(width: 70)
                 }
             }
+            Card {
+                ToggleRow("Preparar el monitor al apagar el Mac",
+                          "Así se ve bien la pantalla de bloqueo al encenderlo, antes de que arranque DayLux",
+                          isOn: $engine.powerOffEnabled)
+                if engine.powerOffEnabled {
+                    Line()
+                    SliderRow(title: "Brillo al encender", value: $engine.powerOffBrightness, range: 0...100, format: "%.0f %%")
+                }
+            }
         }
     }
 }

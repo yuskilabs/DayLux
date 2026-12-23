@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Carbon
 
 @main
 struct DayLuxApp: App {
@@ -37,6 +38,17 @@ struct DayLuxApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { Engine.shared.handle(url: url) }
+    }
+
+    /// Si macOS cierra la app porque se apaga, se reinicia o se cierra la sesión, se prepara el monitor.
+    /// Refuerza el aviso willPowerOff, por si el apagado tardó y DayLux ya había recuperado su brillo.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let reason = AEKeyword(kAEQuitReason)
+        if event?.attributeDescriptor(forKeyword: reason) != nil || event?.paramDescriptor(forKeyword: reason) != nil {
+            Engine.shared.prepareForPowerOff()
+        }
+        return .terminateNow
     }
 }
 

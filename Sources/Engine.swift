@@ -62,6 +62,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var presetReturn = -1        { didSet { save(presetReturn, "presetReturn"); if !loading && returnDate != nil { scheduleReturn() } } }
     /// Momento en que se volverá a la curva (nil si no está previsto).
     @Published private(set) var returnDate: Date? { didSet { if !loading { defaults.set(returnDate, forKey: "returnDate") } } }
+    /// Al apagar el Mac, deja el monitor a este brillo para que se vea la pantalla de bloqueo al encenderlo
+    /// (el monitor recuerda el último valor y DayLux no arranca hasta iniciar sesión).
+    @Published var powerOffEnabled = true   { didSet { save(powerOffEnabled, "powerOffEnabled") } }
+    @Published var powerOffBrightness = 50.0 { didSet { save(powerOffBrightness, "powerOffBrightness") } }
+    /// Mientras se apaga no se toca el brillo. Si pasa este momento, es que el apagado se canceló.
+    private var powerOffUntil: Date?
     /// Recoge los cambios de brillo hechos con los botones del monitor.
     @Published var followMonitor = true     { didSet { save(followMonitor, "followMonitor") } }
     @Published var showPercent = false      { didSet { save(showPercent, "showPercent") } }
@@ -121,6 +127,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         appActivated(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         Updater.shared.start()
+        ws.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.prepareForPowerOff()
+        }
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self?.fetchClouds(onlyIfStale: true) }
@@ -179,6 +188,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         presetReturn = defaults.object(forKey: "presetReturn") as? Int ?? presetReturn
         returnDate = autoMode ? nil : defaults.object(forKey: "returnDate") as? Date
+        powerOffEnabled = b("powerOffEnabled") ?? powerOffEnabled
+        powerOffBrightness = d("powerOffBrightness") ?? powerOffBrightness
         followMonitor = b("followMonitor") ?? followMonitor
         learnFromAdjustments = b("learn") ?? learnFromAdjustments
         showPercent = b("showPercent") ?? showPercent
@@ -343,6 +354,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // MARK: Bucle
     private func tick() {
+        if let until = powerOffUntil, Date() >= until { powerOffCancelled() }
         recomputeDay()
         dailyResetIfNeeded()
         if let r = returnDate, Date() >= r {
@@ -354,7 +366,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func apply(force: Bool = false) {
-        guard !loading else { return }
+        guard !loading, powerOffUntil == nil else { return }
         if activeRule != nil {      // manda la app; solo se reenvía si hace falta (monitor reconectado, otra escala…)
             if force { send(brightness, smooth: smoothTransitions) }
             return
@@ -372,6 +384,25 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func send(_ v: Double, smooth: Bool) {
         lastSent = display.raw(for: v)
         display.set(v, smooth: smooth)
+    }
+
+    // MARK: Apagado del Mac
+    /// Se llama al apagar, reiniciar o cerrar sesión. Espera a que el monitor tenga el brillo (unas décimas de segundo).
+    func prepareForPowerOff() {
+        guard powerOffEnabled, connected else { return }
+        // En manual, al volver a arrancar se recupera el brillo que había.
+        if !autoMode { defaults.set(activeRule == nil ? brightness : brightnessBeforeRule, forKey: "manualBeforePowerOff") }
+        powerOffUntil = Date().addingTimeInterval(60)
+        display.setNow(powerOffBrightness)
+        lastSent = nil
+        Log.write(String(format: "apagado del Mac: monitor al %.0f %%", powerOffBrightness))
+    }
+
+    private func powerOffCancelled() {
+        powerOffUntil = nil
+        defaults.removeObject(forKey: "manualBeforePowerOff")
+        Log.write("apagado cancelado: vuelve el brillo de antes")
+        if autoMode || activeRule != nil { apply(force: true) } else { send(brightness, smooth: smoothTransitions) }
     }
 
     // MARK: Brillo por app
@@ -588,7 +619,16 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                 self.status = "Conectado por DDC/CI"
                 self.setWarning(nil)
             }
-            if let c = current, !self.autoMode, self.activeRule == nil { self.brightness = Double(c) }
+            var current = current
+            if current != nil, !self.brightnessKnown {
+                // Primer arranque tras apagar en manual: se recupera el brillo que había, no el de la pantalla de bloqueo.
+                if !self.autoMode, let saved = self.defaults.object(forKey: "manualBeforePowerOff") as? Double {
+                    current = Int(saved.rounded())
+                    if self.activeRule == nil { self.send(saved, smooth: self.smoothTransitions) }
+                }
+                self.defaults.removeObject(forKey: "manualBeforePowerOff")
+            }
+            if let c = current, !self.autoMode, self.activeRule == nil, self.powerOffUntil == nil { self.brightness = Double(c) }
             if let c = current, !self.brightnessKnown {
                 // Si DayLux arranca con una app con brillo propio delante, al salir se vuelve al que tenía el monitor.
                 if self.activeRule != nil { self.brightnessBeforeRule = self.autoMode ? self.autoTarget : Double(c) }
@@ -651,6 +691,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             learnFromAdjustments: learnFromAdjustments, showPercent: showPercent,
             resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength,
             appRules: appRules, presetReturn: presetReturn, followMonitor: followMonitor,
+            powerOffEnabled: powerOffEnabled, powerOffBrightness: powerOffBrightness,
             checkUpdates: Updater.shared.automatic)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let panel = NSSavePanel()
@@ -702,6 +743,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.appRules { appRules = v }
         if let v = b.presetReturn { presetReturn = v }
         if let v = b.followMonitor { followMonitor = v }
+        if let v = b.powerOffEnabled { powerOffEnabled = v }
+        if let v = b.powerOffBrightness { powerOffBrightness = min(100, max(0, v)) }
         if let v = b.checkUpdates { Updater.shared.automatic = v }
         if let v = b.cloudStrength { cloudStrength = v }
         if let v = b.cloudEnabled { cloudEnabled = v }
@@ -844,5 +887,7 @@ struct SettingsBackup: Codable {
     var appRules: [AppRule]?
     var presetReturn: Int?
     var followMonitor: Bool?
+    var powerOffEnabled: Bool?
+    var powerOffBrightness: Double?
     var checkUpdates: Bool?
 }

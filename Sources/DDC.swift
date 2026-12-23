@@ -185,6 +185,21 @@ final class DisplayController {
         if start { queue.async { self.loop() } }
     }
 
+    /// Escribe un brillo y espera a que el monitor lo tenga (para el apagado del Mac). Anula lo que estuviera en marcha.
+    func setNow(_ value: Double) {
+        let r = raw(for: value)
+        lock.lock(); target = nil; generation += 1; lock.unlock()
+        queue.sync {
+            lock.lock(); let svcs = services, canRead = readable; current = r; lock.unlock()
+            for s in svcs {
+                for _ in 0..<3 {
+                    DDC.write(s, vcp: DDC.vcpBrightness, value: UInt16(r))
+                    if !canRead || DDC.read(s, vcp: DDC.vcpBrightness)?.current == r { break }
+                }
+            }
+        }
+    }
+
     private func loop() {
         while true {
             lock.lock()
