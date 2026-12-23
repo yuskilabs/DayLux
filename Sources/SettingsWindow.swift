@@ -636,9 +636,9 @@ private struct GeneralSettings: View {
                 if engine.useSystemLocation {
                     Row("Coordenadas") { Text(engine.locationText).foregroundStyle(.secondary) }
                 } else {
-                    Row("Latitud") { coordinate("Latitud", $engine.latitude) }
+                    Row("Latitud") { coordinate("Latitud", $engine.latitude, limit: 90) }
                     Line()
-                    Row("Longitud") { coordinate("Longitud", $engine.longitude) }
+                    Row("Longitud") { coordinate("Longitud", $engine.longitude, limit: 180) }
                 }
             }
             Card {
@@ -661,8 +661,8 @@ private struct GeneralSettings: View {
         }
     }
 
-    private func coordinate(_ title: String, _ value: Binding<Double>) -> some View {
-        TextField(title, value: value, format: .number.precision(.fractionLength(4)))
+    private func coordinate(_ title: String, _ value: Binding<Double>, limit: Double) -> some View {
+        TextField(title, value: value, format: CoordinateFormat(limit: limit))
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)

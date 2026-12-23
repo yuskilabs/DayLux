@@ -97,7 +97,7 @@ final class DisplayController {
     var onWriteResult: ((Bool) -> Void)?
 
     func setRawMax(_ v: Int) {
-        lock.lock(); rawMax = max(1, v); current = nil; confirmed = false; lock.unlock()
+        lock.lock(); rawMax = min(65535, max(1, v)); current = nil; confirmed = false; lock.unlock()
     }
 
     /// Valor DDC que corresponde a un brillo 0-100.
@@ -146,9 +146,10 @@ final class DisplayController {
 
     /// Mira si el brillo ha cambiado fuera de DayLux (botones del monitor). onChange recibe el valor nuevo (0-100).
     /// Solo cuenta si antes el monitor devolvía lo que se le escribía: así, un modo del monitor que
-    /// ignore el brillo no se confunde con un cambio hecho a mano.
-    func pollExternalChange(onChange: @escaping (Double) -> Void) {
+    /// ignore el brillo no se confunde con un cambio hecho a mano. `completion` se llama siempre al terminar, en el hilo principal.
+    func pollExternalChange(onChange: @escaping (Double) -> Void, completion: @escaping () -> Void) {
         queue.async {
+            defer { DispatchQueue.main.async(execute: completion) }
             self.lock.lock()
             let idle = !self.running, svc = self.readable ? self.services.first : nil
             let written = self.current, scale = self.rawMax, wasConfirmed = self.confirmed, gen = self.generation
@@ -200,7 +201,36 @@ final class DisplayController {
         }
     }
 
+    /// El último brillo escrito está comprobado (o el monitor no admite lectura y no se puede saber).
+    var isConfirmed: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return confirmed || !readable
+    }
+
+    /// Lee el brillo recién escrito y, si el monitor no lo tiene, lo repite hasta dos veces.
+    /// Se deja en cuanto llega otra petición. Devuelve false si el monitor no aceptó ninguna escritura.
+    private func verify(_ value: Int, wrote: Bool) -> Bool {
+        var wrote = wrote
+        lock.lock(); let svcs = services, canRead = readable, gen = generation, tolerance = max(1, rawMax / 100); lock.unlock()
+        for attempt in 0..<3 {
+            lock.lock(); let superseded = generation != gen; lock.unlock()
+            if superseded { return wrote }
+            if attempt > 0 {
+                for s in svcs where DDC.write(s, vcp: DDC.vcpBrightness, value: UInt16(value)) { wrote = true }
+            }
+            if !canRead {
+                if wrote { return true }
+            } else if let s = svcs.first, let r = DDC.read(s, vcp: DDC.vcpBrightness)?.current, abs(r - value) < tolerance {
+                lock.lock(); confirmed = true; lock.unlock()
+                return true
+            }
+        }
+        lock.lock(); confirmed = false; lock.unlock()
+        return wrote
+    }
+
     private func loop() {
+        var step = 1, stepTarget: Int?
         while true {
             lock.lock()
             guard let t = target else { running = false; lock.unlock(); return }
@@ -210,9 +240,9 @@ final class DisplayController {
             lock.unlock()
 
             // Suave: pasos de una unidad DDC cuando falta poco; más largos en saltos grandes
-            // (unas 25 escrituras como mucho, a 50 ms cada una).
+            // (unas 25 escrituras como mucho, a 50 ms cada una). El paso se fija al empezar cada transición.
             let diff = t - cur
-            let step = max(1, abs(diff) / 25)
+            if stepTarget != t { stepTarget = t; step = max(1, Int((Double(abs(diff)) / 25).rounded(.up))) }
             let next = (isSmooth && abs(diff) > step) ? cur + (diff > 0 ? step : -step) : t
             var wrote = false
             for s in svcs where DDC.write(s, vcp: DDC.vcpBrightness, value: UInt16(max(0, next))) { wrote = true }
@@ -222,8 +252,8 @@ final class DisplayController {
             let finished = next == target
             if finished { target = nil }
             lock.unlock()
-            if finished || !wrote {
-                let ok = wrote
+            if finished {      // solo cuenta el resultado final: un fallo a mitad de la transición no importa
+                let ok = verify(next, wrote: wrote)
                 DispatchQueue.main.async { self.onWriteResult?(ok) }
             }
             if isSmooth { usleep(50_000) }

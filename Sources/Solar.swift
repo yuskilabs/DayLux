@@ -1,5 +1,26 @@
 import Foundation
 
+/// Coordenada escrita a mano: admite coma o punto decimal en cualquier idioma y rechaza lo que esté fuera de rango.
+struct CoordinateFormat: ParseableFormatStyle {
+    var limit: Double
+
+    func format(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(4)).grouping(.never))
+    }
+
+    struct Strategy: ParseStrategy {
+        var limit: Double
+        func parse(_ text: String) throws -> Double {
+            let s = text.trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: ",", with: ".")
+                .replacingOccurrences(of: "\u{2212}", with: "-")
+            guard let v = Double(s), abs(v) <= limit else { throw CocoaError(.formatting) }
+            return v
+        }
+    }
+    var parseStrategy: Strategy { Strategy(limit: limit) }
+}
+
 /// Posición del sol (algoritmo de la NOAA). Precisión de sobra para esto (< 0,1°).
 enum Solar {
     private static func rad(_ d: Double) -> Double { d * .pi / 180 }

@@ -128,7 +128,7 @@ struct DayCurveView: View {
     }
 
     private func shown(_ v: Double) -> Double {
-        min(100, max(0, v + (includeOffset ? engine.manualOffset : 0)))
+        min(100, max(0, v))
     }
 
     private func value(at i: Int) -> Double {
@@ -136,7 +136,8 @@ struct DayCurveView: View {
         let v = engine.curveValue(elevation: engine.daySamples[i], afternoon: afternoon)
         // En el panel se ve el brillo real (con nubes); en el editor, la curva de cielo despejado.
         guard includeOffset else { return shown(v) }
-        return shown(engine.cloudAdjusted(v, at: engine.dayStart.addingTimeInterval(Double(i) * Engine.sampleStep)))
+        return engine.withOffset(engine.cloudAdjusted(v, at: engine.dayStart.addingTimeInterval(Double(i) * Engine.sampleStep)),
+                                 elevation: engine.daySamples[i])
     }
 
     private func nowFraction() -> Double {

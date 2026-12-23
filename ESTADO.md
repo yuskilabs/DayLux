@@ -1,6 +1,6 @@
 # DayLux (antes BrilloSolar): estado del proyecto
 
-Última actualización: 23/12/2026 · última versión: **2.6.0**
+Última actualización: 23/12/2026 · última versión: **2.6.1**
 
 ## Qué es
 
@@ -52,7 +52,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 ## Funciones actuales
 
 - Curva solar (NOAA): mínimo con el sol por debajo de −6°, máximo al mediodía solar de cada día, factor de curva ajustable, transiciones suaves.
-- Ajuste manual aprendido como corrección sobre la curva.
+- Ajuste manual aprendido como corrección sobre la curva, sin bajar la noche del mínimo si se hizo de día (2.6.1).
 - Ubicación del Mac o coordenadas manuales (Málaga por defecto).
 - F1/F2 con indicador en pantalla. Tamaño del paso elegible en el panel (1, 2, 3, 4, 5, 6,25 o 10 %; por defecto 6,25 % = 16 pasos). Mayúsculas + Opción: paso fino (la cuarta parte, mínimo 1 %). Al mantener la tecla, se repite (2.4.1).
 - Panel con lo esencial y ventana de ajustes con barra lateral (2.3.0).
@@ -82,6 +82,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://`. Scripts de la marca en assets/marca/.
 - 2.0.1: vuelven los sliders «Brillo mínimo (noche)» y «Brillo máximo (mediodía)» en Ajustes, conectados a la curva (mueven sus puntos de noche y mediodía y escalan los intermedios en proporción). «Sol a partir del cual es noche» pasa a llamarse «Altura del sol para el brillo de noche», con explicación.
 - 2.0.2: se quitan las URL antiguas brillosolar:// (Alejandro no las usa); solo queda daylux://.
+- 2.6.1 (23/12/2026): arreglos de la auditoría de la 2.6.0. Los botones del monitor se leen antes de aplicar la curva (antes la curva podía pisar el cambio). Cada brillo escrito se comprueba leyéndolo y se repite hasta dos veces; si no se confirma, no se toma por un ajuste del usuario y se reenvía cada 15 s; tras despertar o reconectar no se leen los botones durante 10 s. Los sliders de mínimo y máximo ya no aplanan la curva al juntarse. Escala DDC limitada a 1-65535 (un valor enorme cerraba la app) y aplicada también en manual. Coordenadas a mano con coma o punto y con límites. Transición suave de unas 25 escrituras de verdad (antes casi 100). El aviso de DDC solo cuenta transiciones completas fallidas. El aviso de ubicación se quita al recuperarla y se reintenta a los 5 min. Un ajuste manual de día no baja la noche del mínimo configurado (decisión de Alejandro); si de noche se elige menos, se respeta.
 - 2.6.0 (23/12/2026): al apagar, reiniciar o cerrar sesión (willPowerOff y evento de cierre con motivo) deja el monitor al 50 % para que se vea la pantalla de bloqueo al encender (Alejandro se la encontraba al 20 %). Ajustes › Monitor. Si el apagado se cancela, a los 60 s vuelve el brillo de antes; en manual, al arrancar se recupera el brillo que había.
 - 2.5.0 (23/12/2026): actualización desde GitHub (`Sources/Updater.swift`): busca al abrir, cada 6 h y al abrir el panel si ha pasado 1 h; instala solo al pulsar «Actualizar»; exige el requisito de firma de la app en marcha y una versión mayor; si cambia el certificado, la actualización se rechaza y hay que instalar a mano. Vuelta automática a la curva tras un atajo (por defecto al amanecer). Teclas globales para los tres atajos (`Sources/PresetKeys.swift`, Carbon, sin permisos). Los cambios hechos con los botones del monitor se leen cada 15 s y cuentan como ajuste manual; solo si antes el monitor devolvía lo escrito, para no confundirse con modos que ignoran el brillo.
 - 2.4.1 (23/12/2026): arreglos de teclado y de brillo por app. El paso fino (Mayúsculas + Opción) no funcionaba con la lectura HID, que es la que usa el Mac de Alejandro. Al mantener F1/F2 el brillo sigue cambiando (el HID solo avisa al pulsar y soltar; la app repite cada 80 ms tras 0,4 s, con tope de 10 s). Si DayLux arrancaba en manual con una app con brillo propio delante, al salir de ella se ponía al 50 %; ahora vuelve al brillo que tenía el monitor.

@@ -29,7 +29,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var reportedMax: Int?
     @Published var elevation: Double = 0
     @Published var day = Solar.DayInfo(noonElevation: 0, sunrise: nil, sunset: nil)
-    @Published var curvePoints: [Double] = []
     /// Altura del sol durante el día de hoy, cada 2 minutos (para la gráfica y el editor).
     @Published var daySamples: [Double] = []
     @Published var dayStart = Calendar.current.startOfDay(for: Date())
@@ -45,7 +44,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var darkElevation = -6.0     { didSet { save(darkElevation, "darkElevation"); settingsChanged() } }
     @Published var manualOffset = 0.0       { didSet { save(manualOffset, "manualOffset"); settingsChanged() } }
     @Published var smoothTransitions = true { didSet { save(smoothTransitions, "smooth") } }
-    @Published var ddcMax = 400             { didSet { save(ddcMax, "ddcMax"); display.setRawMax(ddcMax); lastSent = nil; apply(force: true) } }
+    @Published var ddcMax = 400             { didSet { ddcMaxChanged(from: oldValue) } }
+    static let ddcRange = 1...65535         // el valor viaja en 16 bits
     @Published var useSystemLocation = true { didSet { save(useSystemLocation, "useSystemLocation"); if useSystemLocation && !loading { requestLocation() }; if !loading { updateLocationText() } } }
     @Published var latitude = 36.7213       { didSet { save(latitude, "latitude"); locationChanged() } }
     @Published var longitude = -4.4214      { didSet { save(longitude, "longitude"); locationChanged() } }
@@ -92,6 +92,13 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Hasta la primera lectura del monitor no se sabe qué brillo había antes de la app.
     private var brightnessKnown = false
     private var learnPaused = false
+    /// Brillo elegido a mano por debajo del mínimo de noche (nil si no lo está), y si se eligió de noche.
+    private var offsetLow: Double?
+    private var offsetLowAtNight = false
+    /// Cuenta los brillos enviados, para no pisarlos con una lectura del monitor empezada antes.
+    private var sends = 0
+    /// Al despertar o reconectar, el monitor tarda unos segundos en obedecer: lo que diga entonces no es un ajuste del usuario.
+    private var pollPausedUntil = Date.distantPast
     private var learnWork: DispatchWorkItem?
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
 
@@ -131,6 +138,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             self?.prepareForPowerOff()
         }
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pausePolling()
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self?.fetchClouds(onlyIfStale: true) }
         }
@@ -139,9 +147,11 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screensAsleep = false
+            self?.pausePolling()
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.rediscover() }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pausePolling()
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.rediscover() }
         }
     }
@@ -170,11 +180,13 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         curveFactor = d("curveFactor") ?? curveFactor
         darkElevation = d("darkElevation") ?? darkElevation
         manualOffset = d("manualOffset") ?? manualOffset
+        offsetLow = d("offsetLow")
+        offsetLowAtNight = b("offsetLowAtNight") ?? false
         smoothTransitions = b("smooth") ?? smoothTransitions
-        ddcMax = defaults.object(forKey: "ddcMax") as? Int ?? ddcMax
+        if let v = defaults.object(forKey: "ddcMax") as? Int, Self.ddcRange.contains(v) { ddcMax = v }
         useSystemLocation = b("useSystemLocation") ?? useSystemLocation
-        latitude = d("latitude") ?? latitude
-        longitude = d("longitude") ?? longitude
+        if let v = d("latitude"), abs(v) <= 90 { latitude = v }
+        if let v = d("longitude"), abs(v) <= 180 { longitude = v }
         keysEnabled = b("keysEnabled") ?? keysEnabled
         plainFKeys = b("plainFKeys") ?? plainFKeys
         keyStep = d("keyStep") ?? keyStep
@@ -219,7 +231,28 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     var autoTarget: Double {
         let now = Date()
-        return min(100, max(0, cloudAdjusted(curveValue(elevation: elevation, afternoon: isAfternoon(now)), at: now) + manualOffset))
+        return withOffset(cloudAdjusted(curveValue(elevation: elevation, afternoon: isAfternoon(now)), at: now), elevation: elevation)
+    }
+
+    private func isNight(elevation e: Double) -> Bool { tFor(elevation: e) <= 0.03 }
+
+    /// Suma el ajuste manual a un brillo de la curva. Un ajuste hecho de día no baja la noche del mínimo;
+    /// solo se baja de ahí si el usuario eligió un brillo menor, y mientras dure esa parte del día.
+    func withOffset(_ base: Double, elevation e: Double) -> Double {
+        var v = base + manualOffset
+        if manualOffset < 0 {
+            var floor = curve.night
+            if let low = offsetLow, offsetLowAtNight || !isNight(elevation: e) { floor = min(floor, low) }
+            v = max(v, min(base, floor))
+        }
+        return min(100, max(0, v))
+    }
+
+    private func setOffsetLow(_ low: Double?, atNight: Bool = false) {
+        offsetLow = low
+        offsetLowAtNight = atNight
+        defaults.set(low, forKey: "offsetLow")
+        defaults.set(atNight, forKey: "offsetLowAtNight")
     }
 
     // MARK: Nubosidad
@@ -273,7 +306,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                 self.cloudHours = zip(h.time, h.cloud_cover).compactMap { t, c in c.map { (date: Date(timeIntervalSince1970: t), cover: $0) } }
                 self.cloudFetched = Date()
                 self.updateCloudStatus()
-                self.rebuildCurve()
                 self.apply()
             }
         }.resume()
@@ -323,21 +355,22 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             noonIndex = day.noon.map { min(719, max(1, Int(($0.timeIntervalSince(start) / Self.sampleStep).rounded()))) } ?? 360
         }
         elevation = Solar.elevation(at: now, latitude: latitude, longitude: longitude)
-        rebuildCurve()
-    }
-
-    private func rebuildCurve() {
-        curvePoints = daySamples.enumerated().map { i, e in
-            let t = dayStart.addingTimeInterval(Double(i) * Self.sampleStep)
-            return min(100, max(0, cloudAdjusted(curveValue(elevation: e, afternoon: i > noonIndex), at: t) + manualOffset))
-        }
         if cloudEnabled { updateCloudStatus() }
     }
 
     private func settingsChanged() {
         guard !loading else { return }
-        rebuildCurve()
+        if cloudEnabled { updateCloudStatus() }
         apply(force: true)
+    }
+
+    private func ddcMaxChanged(from old: Int) {
+        guard Self.ddcRange.contains(ddcMax) else { ddcMax = old; return }     // valor imposible: se queda el anterior
+        save(ddcMax, "ddcMax")
+        display.setRawMax(ddcMax)
+        lastSent = nil
+        guard !loading, powerOffUntil == nil else { return }
+        if autoMode || activeRule != nil { apply(force: true) } else { send(brightness, smooth: false) }
     }
 
     private func locationChanged() {
@@ -361,9 +394,16 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             Log.write("vuelta automática a la curva")
             autoMode = true
         }
-        apply()
-        pollMonitor()
+        guard !screensAsleep else { return }     // con la pantalla en reposo el monitor no obedece; al despertar se vuelve a aplicar
+        // Primero se mira si han tocado los botones del monitor: si no, la curva pisaría ese cambio.
+        pollMonitor { [weak self] in
+            guard let self else { return }
+            if !self.display.isConfirmed { self.lastSent = nil }    // el monitor no tiene el último brillo: se repite
+            self.apply()
+        }
     }
+
+    private func pausePolling() { pollPausedUntil = Date().addingTimeInterval(10) }
 
     private func apply(force: Bool = false) {
         guard !loading, powerOffUntil == nil else { return }
@@ -382,6 +422,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func send(_ v: Double, smooth: Bool) {
+        sends += 1
         lastSent = display.raw(for: v)
         display.set(v, smooth: smooth)
     }
@@ -448,14 +489,14 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     /// Recoge el brillo puesto con los botones del monitor. Vale como un ajuste manual más.
-    func pollMonitor() {
-        guard followMonitor, connected, !screensAsleep, ddcWarning == nil else { return }
-        display.pollExternalChange { [weak self] v in
-            guard let self, self.followMonitor, !self.screensAsleep else { return }
+    func pollMonitor(then done: @escaping () -> Void = {}) {
+        guard followMonitor, connected, !screensAsleep, ddcWarning == nil, Date() >= pollPausedUntil else { done(); return }
+        display.pollExternalChange(onChange: { [weak self] v in
+            guard let self, self.followMonitor, !self.screensAsleep, Date() >= self.pollPausedUntil else { return }
             Log.write(String(format: "brillo cambiado en el monitor: %.0f %%", v))
             self.adopt(v)
             self.lastSent = self.display.raw(for: v)
-        }
+        }, completion: done)
     }
 
     /// Da por bueno un brillo elegido por el usuario, sin enviarlo al monitor.
@@ -468,7 +509,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             let offset = v - cloudAdjusted(curveValue(elevation: elevation, afternoon: isAfternoon(now)), at: now)
             loading = true; manualOffset = offset; loading = false
             defaults.set(offset, forKey: "manualOffset")
-            rebuildCurve()
+            setOffsetLow(v < curve.night ? v : nil, atNight: isNight(elevation: elevation))
             if learnFromAdjustments { scheduleLearning() }
         }
     }
@@ -478,19 +519,28 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Sliders de mínimo y máximo: mueven los puntos de noche y mediodía y escalan
     /// los intermedios en proporción, para que la curva conserve su forma.
     func setCurveEnds(night: Double? = nil, noon: Double? = nil) {
-        var c = curve
+        let n1 = (night ?? curve.night).rounded(), m1 = (noon ?? curve.noon).rounded()
+        guard n1 != curve.night || m1 != curve.noon else { return }
+        // Se parte siempre de la curva de antes de tocar los sliders: así, juntar mínimo y máximo no borra la forma.
+        if curve != scaledCurve || scaleBase == nil { scaleBase = curve }
+        var c = scaleBase ?? curve
         let n0 = c.night, m0 = c.noon
-        let n1 = (night ?? n0).rounded(), m1 = (noon ?? m0).rounded()
-        guard n1 != n0 || m1 != m0 else { return }
-        func scale(_ v: Double) -> Double {
-            guard abs(m0 - n0) > 0.001 else { return v + (n1 - n0) }
-            return min(100, max(0, n1 + (v - n0) * (m1 - n1) / (m0 - n0)))
+        let flat = (c.morning + c.afternoon).allSatisfy { abs($0.value - n0) < 0.001 }
+        func scale(_ p: CurvePoint) -> Double {
+            let v: Double
+            if abs(m0 - n0) > 0.001 { v = n1 + (p.value - n0) * (m1 - n1) / (m0 - n0) }
+            else if flat { v = n1 + (m1 - n1) * pow(p.t, 0.8) }      // curva plana: toma la forma de la estándar
+            else { v = p.value }
+            return min(100, max(0, v))
         }
-        for i in c.morning.indices { c.morning[i].value = scale(c.morning[i].value) }
-        for i in c.afternoon.indices { c.afternoon[i].value = scale(c.afternoon[i].value) }
+        for i in c.morning.indices { c.morning[i].value = scale(c.morning[i]) }
+        for i in c.afternoon.indices { c.afternoon[i].value = scale(c.afternoon[i]) }
         c.night = n1; c.noon = m1
+        scaledCurve = c
         curve = c
     }
+    private var scaleBase: BrightnessCurve?
+    private var scaledCurve: BrightnessCurve?
 
     /// Guarda el brillo actual como punto de la curva, a la altura del sol de ahora.
     func addCurrentToCurve() {
@@ -601,8 +651,10 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func rediscover() {
         status = "Buscando monitor…"
+        let sendsBefore = sends
         display.discover { [weak self] found, current, reported in
             guard let self else { return }
+            let changed = self.sends != sendsBefore     // se ha elegido otro brillo mientras se buscaba: manda ese
             self.connected = found
             Log.write("monitor: encontrado=\(found) brillo=\(current.map(String.init) ?? "sin lectura") máx=\(reported.map(String.init) ?? "-")")
             self.updateKeys()
@@ -622,13 +674,13 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             var current = current
             if current != nil, !self.brightnessKnown {
                 // Primer arranque tras apagar en manual: se recupera el brillo que había, no el de la pantalla de bloqueo.
-                if !self.autoMode, let saved = self.defaults.object(forKey: "manualBeforePowerOff") as? Double {
+                if !self.autoMode, !changed || self.activeRule != nil, let saved = self.defaults.object(forKey: "manualBeforePowerOff") as? Double {
                     current = Int(saved.rounded())
                     if self.activeRule == nil { self.send(saved, smooth: self.smoothTransitions) }
                 }
                 self.defaults.removeObject(forKey: "manualBeforePowerOff")
             }
-            if let c = current, !self.autoMode, self.activeRule == nil, self.powerOffUntil == nil { self.brightness = Double(c) }
+            if let c = current, !self.autoMode, self.activeRule == nil, self.powerOffUntil == nil, !changed { self.brightness = Double(c) }
             if let c = current, !self.brightnessKnown {
                 // Si DayLux arranca con una app con brillo propio delante, al salir se vuelve al que tenía el monitor.
                 if self.activeRule != nil { self.brightnessBeforeRule = self.autoMode ? self.autoTarget : Double(c) }
@@ -671,6 +723,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if ok {
             writeFailures = 0
         } else {
+            lastSent = nil      // se repite en la próxima comprobación
             writeFailures += 1
             if writeFailures >= 3 {
                 setWarning("El monitor no acepta los cambios de brillo por DDC/CI. Se reintentará cada minuto.")
@@ -728,12 +781,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.curve { curve = v }
         if let v = b.presets, v.count == 3 { presets = v }
         if let v = b.darkElevation { darkElevation = v }
-        if let v = b.manualOffset { manualOffset = v }
+        if let v = b.manualOffset { setOffsetLow(nil); manualOffset = v }
         if let v = b.smoothTransitions { smoothTransitions = v }
-        if let v = b.ddcMax, v > 0 { ddcMax = v }
+        if let v = b.ddcMax { ddcMax = v }
         if let v = b.useSystemLocation { useSystemLocation = v }
-        if let v = b.latitude, !useSystemLocation { latitude = v }
-        if let v = b.longitude, !useSystemLocation { longitude = v }
+        if let v = b.latitude, !useSystemLocation, abs(v) <= 90 { latitude = v }
+        if let v = b.longitude, !useSystemLocation, abs(v) <= 180 { longitude = v }
         if let v = b.keysEnabled { keysEnabled = v }
         if let v = b.plainFKeys { plainFKeys = v }
         if let v = b.keyStep { keyStep = v }
@@ -772,6 +825,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         let lat = (loc.coordinate.latitude * 10000).rounded() / 10000
         let lon = (loc.coordinate.longitude * 10000).rounded() / 10000
         DispatchQueue.main.async {
+            self.locationRetry?.cancel()
+            self.updateLocationText()       // quita el aviso de un fallo anterior
             if abs(lat - self.latitude) > 0.001 || abs(lon - self.longitude) > 0.001 {
                 self.latitude = lat
                 self.longitude = lon
@@ -780,8 +835,19 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        DispatchQueue.main.async { self.updateLocationText(error: true) }
+        DispatchQueue.main.async {
+            self.updateLocationText(error: true)
+            // Fallo pasajero (p. ej., sin wifi al arrancar): se vuelve a pedir a los 5 minutos.
+            self.locationRetry?.cancel()
+            let w = DispatchWorkItem { [weak self] in
+                guard let self, self.useSystemLocation, self.locationManager.authorizationStatus == .authorizedAlways else { return }
+                self.locationManager.requestLocation()
+            }
+            self.locationRetry = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: w)
+        }
     }
+    private var locationRetry: DispatchWorkItem?
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         if useSystemLocation && manager.authorizationStatus == .authorizedAlways {
