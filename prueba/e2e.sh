@@ -3,13 +3,14 @@
 set -u
 cd paquetes; P=/usr/libexec/PlistBuddy; L=~/Library/Logs/DayLux.log; R=0
 nohup python3 -m http.server 8123 </dev/null >/dev/null 2>&1 & S=$!
+echo prueba > VERSION.txt; for i in $(seq 20); do curl -sS -m 2 http://localhost:8123/VERSION.txt && break; sleep 0.5; done; ls -l; ps -p $S
 ver() { $P -c "Print :CFBundleShortVersionString" /Applications/DayLux.app/Contents/Info.plist; }
 try() { # versión publicada, versión que debe quedar, línea del registro que marca el final
   pkill -x DayLux; sleep 1; rm -rf /Applications/DayLux.app; ditto -x -k DayLux_v2.0.0.zip /Applications
   echo "DayLux v$1 · commit abc1234 · hoy" > VERSION.txt; rm -f $L
   open /Applications/DayLux.app
   for i in $(seq 15); do sleep 1; grep -q "$3" $L 2>/dev/null && break; done; sleep 3
-  grep -E "actualización|arrancando" $L
+  cat $L
   N=$(pgrep -x DayLux | wc -l | tr -d ' ')
   if [ "$(ver)" = "$2" ] && [ "$N" = 1 ]; then echo "OK   publicada $1: queda $(ver), $N proceso"; else echo "FALLO publicada $1: queda $(ver), $N procesos"; R=1; fi
 }
