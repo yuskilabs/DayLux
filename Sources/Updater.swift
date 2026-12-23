@@ -60,6 +60,7 @@ final class Updater: ObservableObject {
                 if newer && previous != .available(v) { Log.write("actualización: disponible la \(v)") }
                 self.state = newer ? .available(v) : .upToDate
             case .failure(let error):
+                Log.write("actualización: no se ha podido consultar GitHub (\(error.localizedDescription))")
                 self.state = manual ? .failed("No se ha podido consultar GitHub: \(error.localizedDescription)") : previous
             }
         }
