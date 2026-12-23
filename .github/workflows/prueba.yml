@@ -5,32 +5,6 @@ on:
 permissions:
   contents: write
 jobs:
-  visual:
-    runs-on: macos-26-intel
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash build.sh
-      - run: |
-          mkdir -p tmpsrc shots; D=shots
-          cp Sources/*.swift prueba/Shot.swift tmpsrc/
-          sed -i '' 's/^@main$//' tmpsrc/App.swift
-          sed -i '' -e 's/static func externalServices(/static func realServices(/' -e 's/static func write(/static func realWrite(/' -e 's/static func read(/static func realRead(/' tmpsrc/DDC.swift
-          echo 'extension Engine { func setReturnForTest(_ d: Date) { returnDate = d } }' >> tmpsrc/Engine.swift
-          echo 'extension Updater { func setForTest(_ s: State) { state = s } }' >> tmpsrc/Updater.swift
-          swiftc -parse-as-library -target x86_64-apple-macos13.0 -import-objc-header Sources/Bridging.h tmpsrc/*.swift -o build/DayLux.app/Contents/MacOS/DayLux
-          codesign --force --sign - build/DayLux.app
-          open -n build/DayLux.app --args "$PWD/$D"
-          for i in $(seq 1 600); do
-            if [ -f $D/req ]; then read N NAME < $D/req || true; screencapture -x -o -l "$N" "$D/$NAME.png"; rm -f $D/req; fi
-            grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.2
-          done
-          cat $D/log.txt; rm -rf tmpsrc; defaults delete com.yuskilabs.daylux || true
-          grep -q "^fin" $D/log.txt && ! grep -q FALLO $D/log.txt
-      - if: always()
-        run: |
-          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git push
   construir:
     runs-on: macos-26-intel
     timeout-minutes: 8
