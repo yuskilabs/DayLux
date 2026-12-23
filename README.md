@@ -12,15 +12,16 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 ## Qué hace
 
 - **Curva solar.** Calcula la altura del sol cada 15 segundos (algoritmo de la NOAA) y ajusta el brillo con toda la resolución DDC del monitor (en el PA32QCV, pasos de un cuarto de punto).
-- **Curva con puntos editables.** En Ajustes, los sliders de brillo mínimo (noche) y máximo (mediodía) suben o bajan toda la curva conservando su forma. En *Ajustes › Editar curva…* se abre una ventana con la gráfica del día por horas: clic para añadir un punto, arrastrar para moverlo y doble clic para borrarlo. La mañana y la tarde son independientes. Los puntos se guardan por altura del sol (entre la elevación de «noche», −6° por defecto, y el mediodía solar), así que la curva se adapta sola a cada estación.
+- **Curva con puntos editables.** En *Ajustes › Curva*, los sliders de brillo mínimo (noche) y máximo (mediodía) suben o bajan toda la curva conservando su forma. En la gráfica del día por horas: clic para añadir un punto, arrastrar para moverlo y doble clic para borrarlo. La mañana y la tarde son independientes. Los puntos se guardan por altura del sol (entre la elevación de «noche», −6° por defecto, y el mediodía solar), así que la curva se adapta sola a cada estación.
 - **Ajuste manual.** Si mueves el brillo con la curva activa, el cambio se aplica como corrección sobre toda la curva. Con «Añadir este brillo a la curva» se convierte en un punto fijo a esa altura del sol. Con «Aprender de mis ajustes» (desactivado por defecto) se hace solo cuando el ajuste se mantiene 2 minutos.
-- **Días nublados** (dos opciones, desactivadas por defecto):
+- **Días nublados** (dos opciones, en *Ajustes › Días nublados* y *Ajustes › Curva*, desactivadas por defecto):
   - *Bajar el brillo si está nublado*: consulta cada 30 minutos la nubosidad por horas de [Open-Meteo](https://open-meteo.com) (gratis, sin clave; se envían las coordenadas redondeadas a dos decimales) y baja el brillo por encima del mínimo de noche. Por debajo del 20 % de nubes no cambia nada; con el cielo cubierto aplica la reducción elegida (25 % por defecto, hasta 60 %). La gráfica del panel muestra la curva con las nubes y el editor, la de cielo despejado. Sin datos durante 3 horas, se usa la curva normal.
   - *Borrar el ajuste manual cada mañana*: al amanecer se quita la corrección manual sobre la curva. Con «Aprender de mis ajustes», un ajuste mantenido 2 minutos ya se ha guardado como punto y no se borra; con nubes, ese punto se guarda como brillo de cielo despejado.
-- **Atajos de brillo.** Tres botones en el panel con nombre y porcentaje a tu gusto (por defecto Series 10 %, Normal 50 % y Fotos 100 %) y otro para volver a la curva solar.
-- **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en el panel (de 1 a 10 %; por defecto 16 pasos). Con Mayúsculas + Opción, los pasos son finos.
+- **Atajos de brillo.** Tres botones en el panel con nombre y porcentaje a tu gusto (por defecto Series 10 %, Normal 50 % y Fotos 100 %). Para volver a la curva solar, se activa «Automático según el sol».
+- **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en *Ajustes › Teclado* (de 1 a 10 %; por defecto 16 pasos). Con Mayúsculas + Opción, los pasos son finos.
 - **Icono** con versión clara y oscura (formato Icon Composer de macOS 26) e icono de la barra con el mismo logo en monocromo.
-- **Panel en la barra de menús** con la gráfica del día (al pasar el ratón muestra hora, brillo y altura del sol), la elevación del sol, el amanecer y el ocaso. Opción de mostrar el % junto al icono.
+- **Panel en la barra de menús** con lo esencial: brillo, automático, atajos, gráfica del día (al pasar el ratón muestra hora, brillo y altura del sol), amanecer, ocaso y nubes. Opción de mostrar el % junto al icono.
+- **Ventana de ajustes** con barra lateral y seis secciones: Curva, Días nublados, Atajos, Teclado, Monitor y General.
 - **Control por URL** para BetterTouchTool, Atajos o Terminal (`open "daylux://…"`):
 
   | URL | Acción |
@@ -32,7 +33,7 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
   | `daylux://up` · `daylux://down` | Sube o baja un paso |
   | `daylux://preset/1` | Aplica el atajo 1, 2 o 3 |
 - **Aviso si el monitor no responde.** Cada minuto comprueba que el monitor sigue contestando por DDC/CI. Si no lo encuentra, no contesta o no acepta los cambios de brillo, muestra un aviso en el panel con un botón «Reintentar» y vuelve a buscarlo solo cada minuto. Con las pantallas en reposo no se comprueba.
-- **Copia de seguridad de los ajustes.** En *Ajustes › Copia de seguridad*, «Exportar ajustes…» guarda en un archivo `.json` la curva, los atajos y el resto de ajustes; «Importar ajustes…» los carga desde uno.
+- **Copia de seguridad de los ajustes.** En *Ajustes › General*, «Exportar…» guarda en un archivo `.json` la curva, los atajos y el resto de ajustes; «Importar…» los carga desde uno.
 - Vuelve a detectar el monitor al despertar el Mac o al reconectarlo. Opción de abrirse al iniciar sesión.
 
 ## Requisitos
