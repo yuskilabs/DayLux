@@ -446,6 +446,7 @@ private struct AppSettings: View {
 
 private struct PresetSettings: View {
     @EnvironmentObject var engine: Engine
+    @StateObject private var recorder = PresetKeyRecorder()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -453,19 +454,53 @@ private struct PresetSettings: View {
                 ForEach($engine.presets) { $p in
                     HStack(spacing: 12) {
                         TextField("Nombre", text: $p.name)
-                            .textFieldStyle(.roundedBorder).frame(width: 130)
+                            .textFieldStyle(.roundedBorder).frame(width: 110)
                         Slider(value: Binding(get: { p.value }, set: { p.value = $0.rounded() }), in: 0...100) {
                             Text("Brillo")
                         }
                         .labelsHidden().tint(.daylux)
                         Text(String(format: "%.0f %%", p.value)).monospacedDigit().foregroundStyle(.secondary)
                             .frame(width: 46, alignment: .trailing)
+                        keyButton(p)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     if p.id != engine.presets.last?.id { Line() }
                 }
             }
-            Note("Son los tres botones del panel. Al pulsar uno se fija ese brillo y se desactiva el automático; para volver a la curva, activa «Automático según el sol».")
+            Card {
+                Row("Volver a la curva", "Tras usar un atajo, el automático se activa solo") {
+                    Picker("Volver a la curva", selection: $engine.presetReturn) {
+                        Text("A los 30 minutos").tag(30)
+                        Text("A la hora").tag(60)
+                        Text("A las 2 horas").tag(120)
+                        Text("A las 4 horas").tag(240)
+                        Text("Al amanecer").tag(-1)
+                        Text("Nunca").tag(0)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
+            Note("Son los tres botones del panel: fijan ese brillo y desactivan el automático. Para asignar una tecla, pulsa «Tecla…» y después una de F3 a F20 o una combinación con ⌘ o ⌃. Esc cancela.")
+        }
+        .onDisappear { recorder.stop() }
+    }
+
+    private func keyButton(_ p: BrightnessPreset) -> some View {
+        let recording = recorder.recording == p.id
+        return HStack(spacing: 4) {
+            Button { recorder.toggle(p.id) } label: {
+                Text(recording ? "Pulsa…" : (p.key?.label ?? "Tecla…"))
+                    .foregroundStyle(recording || p.key == nil ? .secondary : .primary)
+                    .lineLimit(1).frame(width: 62)
+            }
+            .help("Tecla para activar este atajo desde cualquier app")
+            Button { engine.setPresetKey(nil, for: p.id) } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .opacity(p.key != nil && !recording ? 1 : 0)
+            .disabled(p.key == nil || recording)
+            .accessibilityLabel("Quitar la tecla")
         }
     }
 }
@@ -540,6 +575,10 @@ private struct MonitorSettings: View {
             Card {
                 ToggleRow("Transiciones suaves", "Cambia el brillo poco a poco", isOn: $engine.smoothTransitions)
                 Line()
+                ToggleRow("Tener en cuenta los botones del monitor",
+                          "Si cambias el brillo en el propio monitor, DayLux lo toma como un ajuste manual",
+                          isOn: $engine.followMonitor)
+                Line()
                 Row("Escala DDC del monitor",
                     engine.reportedMax.map { "El monitor informa de un máximo de \($0)" } ?? "En el PA32QCV es 400") {
                     TextField("Escala", value: $engine.ddcMax, format: .number.grouping(.never))
@@ -557,6 +596,7 @@ private struct MonitorSettings: View {
 
 private struct GeneralSettings: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var updater = Updater.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -564,6 +604,20 @@ private struct GeneralSettings: View {
                 ToggleRow("Abrir al iniciar sesión", isOn: $engine.launchAtLogin)
                 Line()
                 ToggleRow("Mostrar el % junto al icono", isOn: $engine.showPercent)
+            }
+            Card {
+                ToggleRow("Buscar versiones nuevas",
+                          "En GitHub, cada 6 horas. Solo se instalan si pulsas «Actualizar»",
+                          isOn: $updater.automatic)
+                Line()
+                Row("DayLux \(updater.current)", updateText) {
+                    if case .available = updater.state {
+                        Button("Actualizar") { updater.install() }
+                    } else {
+                        Button("Buscar ahora") { updater.check(manual: true) }
+                            .disabled(updater.state == .checking || updater.state == .installing)
+                    }
+                }
             }
             Card {
                 ToggleRow("Usar la ubicación del Mac",
@@ -584,6 +638,17 @@ private struct GeneralSettings: View {
                     Button("Exportar…") { DispatchQueue.main.async { engine.exportSettings() } }
                 }
             }
+        }
+    }
+
+    private var updateText: String? {
+        switch updater.state {
+        case .idle: return nil
+        case .checking: return "Buscando…"
+        case .upToDate: return "Tienes la última versión"
+        case .installing: return "Actualizando… DayLux se reiniciará sola"
+        case .available(let version): return "Disponible la \(version)"
+        case .failed(let text): return text
         }
     }
 
