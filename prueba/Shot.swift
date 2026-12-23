@@ -28,7 +28,7 @@ import AppKit
         e.appActivated(Bundle.main.bundleIdentifier); check("DayLux no cuenta", e.brightness == 33)
         e.appRules[0].value = 40; check("slider en vivo", e.brightness == 40)
         e.userSetBrightness(55); check("cambio pasajero sin offset", e.brightness == 55 && e.manualOffset == 0 && e.appRules[0].value == 40)
-        e.addCurrentToCurve(); check("no se aprende", e.curve == .standard)
+        let before = e.curve; e.addCurrentToCurve(); check("no se aprende", e.curve == before)
         e.appActivated("com.apple.TextEdit"); check("de app a app", e.brightness == 90)
         e.appActivated("com.apple.finder"); check("vuelve la curva", abs(e.brightness - e.autoTarget) < 0.01 && e.activeRule == nil)
         e.autoMode = false; e.userSetBrightness(22)
@@ -42,9 +42,9 @@ import AppKit
 
         func shot(_ w: NSWindow, _ name: String) {
             pump(1)
-            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name).png"]
-            try? p.run(); p.waitUntilExit()
+            // La captura la hace la terminal, que sí tiene permiso.
+            try? "\(w.windowNumber) \(name)".write(toFile: dir + "/req", atomically: true, encoding: .utf8)
+            for _ in 0..<50 where FileManager.default.fileExists(atPath: dir + "/req") { pump(0.1) }
         }
         for (m, ap) in [("claro", NSAppearance.Name.aqua), ("oscuro", .darkAqua)] {
             app.appearance = NSAppearance(named: ap)
