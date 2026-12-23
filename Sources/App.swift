@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct PanelView: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var updater = Updater.shared
 
     private let timeFormat: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
@@ -68,6 +69,7 @@ struct PanelView: View {
                     .padding(8)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
                 }
+                updateNotice
             }
 
             Divider()
@@ -86,6 +88,15 @@ struct PanelView: View {
                 Text("Automático según el sol")
                 Spacer()
                 Toggle("Automático según el sol", isOn: $engine.autoMode).labelsHidden().toggleStyle(.switch).tint(.daylux)
+            }
+
+            if let date = engine.returnDate {
+                HStack {
+                    Text("Vuelve a la curva \(returnText(date))").font(.caption)
+                    Spacer()
+                    Button("No volver") { engine.cancelReturn() }.controlSize(.small)
+                        .help("Sigue en manual hasta que actives el automático")
+                }
             }
 
             if let rule = engine.activeRule {
@@ -144,6 +155,45 @@ struct PanelView: View {
         }
         .padding(14)
         .frame(width: 340)
+        .onAppear {
+            engine.pollMonitor()
+            updater.checkIfDue(3600)
+        }
+    }
+
+    private func returnText(_ date: Date) -> String {
+        let time = "a las \(timeFormat.string(from: date))"
+        return Calendar.current.isDateInToday(date) ? time : "mañana \(time)"
+    }
+
+    /// Aviso de versión nueva, con el botón para instalarla.
+    @ViewBuilder private var updateNotice: some View {
+        switch updater.state {
+        case .available(let version):
+            notice("arrow.down.circle.fill", "DayLux \(version) disponible") {
+                Button("Actualizar") { updater.install() }
+            }
+        case .installing:
+            notice("arrow.down.circle.fill", "Actualizando… DayLux se reiniciará sola") {
+                ProgressView().controlSize(.small)
+            }
+        case .failed(let text):
+            notice("exclamationmark.triangle.fill", text) {
+                Button("Reintentar") { updater.check(manual: true) }
+            }
+        default: EmptyView()
+        }
+    }
+
+    private func notice<Control: View>(_ icon: String, _ text: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).foregroundStyle(.secondary)
+            Text(text).font(.caption).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            control().controlSize(.small)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
     }
 
 }

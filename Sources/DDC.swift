@@ -91,11 +91,13 @@ final class DisplayController {
     private var running = false
     private var rawMax = 400           // escala DDC del monitor (PA32QCV: 400)
     private var readable = false       // el monitor respondió a la lectura al buscarlo
+    private var confirmed = false      // el monitor ha devuelto alguna vez el valor que se le escribió
+    private var generation = 0         // cuenta las peticiones de brillo
     /// Resultado de cada tanda de escrituras (true si al menos un monitor la aceptó). Se llama en el hilo principal.
     var onWriteResult: ((Bool) -> Void)?
 
     func setRawMax(_ v: Int) {
-        lock.lock(); rawMax = max(1, v); current = nil; lock.unlock()
+        lock.lock(); rawMax = max(1, v); current = nil; confirmed = false; lock.unlock()
     }
 
     /// Valor DDC que corresponde a un brillo 0-100.
@@ -120,6 +122,7 @@ final class DisplayController {
             // Si ninguno responde a la lectura, probamos a escribir igualmente en todos.
             self.services = responding.isEmpty ? all : responding
             self.readable = !responding.isEmpty
+            self.confirmed = false
             let scale = self.rawMax
             if let r = reading { self.current = min(scale, max(0, r.current)) }
             let cur = self.current.map { Int((Double($0) / Double(scale) * 100).rounded()) }
@@ -141,11 +144,40 @@ final class DisplayController {
         }
     }
 
+    /// Mira si el brillo ha cambiado fuera de DayLux (botones del monitor). onChange recibe el valor nuevo (0-100).
+    /// Solo cuenta si antes el monitor devolvía lo que se le escribía: así, un modo del monitor que
+    /// ignore el brillo no se confunde con un cambio hecho a mano.
+    func pollExternalChange(onChange: @escaping (Double) -> Void) {
+        queue.async {
+            self.lock.lock()
+            let idle = !self.running, svc = self.readable ? self.services.first : nil
+            let written = self.current, scale = self.rawMax, wasConfirmed = self.confirmed, gen = self.generation
+            self.lock.unlock()
+            guard idle, let svc, let written, let first = DDC.read(svc, vcp: DDC.vcpBrightness)?.current else { return }
+            let tolerance = max(1, scale / 100)
+            if abs(first - written) < tolerance {
+                self.lock.lock(); self.confirmed = true; self.lock.unlock()
+                return
+            }
+            guard wasConfirmed else { return }
+            usleep(300_000)     // si aún se está moviendo, se deja para la próxima vez
+            guard let second = DDC.read(svc, vcp: DDC.vcpBrightness)?.current, second == first else { return }
+            DispatchQueue.main.async {
+                self.lock.lock()
+                let valid = self.generation == gen
+                if valid { self.current = min(scale, max(0, second)) }
+                self.lock.unlock()
+                if valid { onChange(min(100, max(0, Double(second) / Double(scale) * 100))) }
+            }
+        }
+    }
+
     /// Pide un brillo (0-100, con decimales). Si llegan peticiones nuevas mientras se aplica, se usa la última.
     func set(_ value: Double, smooth: Bool) {
         let r = raw(for: value)
         lock.lock()
         target = r
+        generation += 1
         self.smooth = smooth
         let start = !running
         running = true

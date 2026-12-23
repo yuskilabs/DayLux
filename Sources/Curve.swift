@@ -76,6 +76,7 @@ struct BrightnessPreset: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var value: Double
+    var key: PresetKey?
 
     static let defaults = [BrightnessPreset(name: "Series", value: 10),
                            BrightnessPreset(name: "Normal", value: 50),

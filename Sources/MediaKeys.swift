@@ -12,7 +12,12 @@ final class MediaKeyTap {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var hotKeys: [EventHotKeyRef] = []
+    private var presetHotKeys: [EventHotKeyRef] = []
     private var handlerInstalled = false
+    /// Tecla de un atajo de brillo (posición del atajo).
+    var presetHandler: ((Int) -> Void)?
+    static let hotKeySignature = OSType(0x42534F4C)   // 'BSOL'
+    static let firstPresetID: UInt32 = 11
 
     /// Si es false, las teclas multimedia pasan al sistema sin tocarlas.
     var active = true
@@ -94,11 +99,7 @@ final class MediaKeyTap {
         hotKeys.forEach { UnregisterEventHotKey($0) }
         hotKeys.removeAll()
         guard on else { return }
-        if !handlerInstalled {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec, nil, nil)
-            handlerInstalled = true
-        }
+        installHotKeyHandler()
         let fine = UInt32(shiftKey | optionKey)
         let keys: [(UInt32, UInt32, UInt32)] = [
             (UInt32(kVK_F1), 0, 1), (UInt32(kVK_F2), 0, 2),
@@ -106,10 +107,31 @@ final class MediaKeyTap {
         ]
         for (code, mods, id) in keys {
             var ref: EventHotKeyRef?
-            let hkID = EventHotKeyID(signature: OSType(0x42534F4C), id: id)   // 'BSOL'
+            let hkID = EventHotKeyID(signature: Self.hotKeySignature, id: id)
             if RegisterEventHotKey(code, mods, hkID, GetApplicationEventTarget(), 0, &ref) == noErr, let r = ref {
                 hotKeys.append(r)
             }
+        }
+    }
+
+    private func installHotKeyHandler() {
+        guard !handlerInstalled else { return }
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec, nil, nil)
+        handlerInstalled = true
+    }
+
+    /// Teclas globales de los atajos de brillo (tampoco necesitan permisos).
+    func setPresetHotKeys(_ keys: [(index: Int, key: PresetKey)]) {
+        presetHotKeys.forEach { UnregisterEventHotKey($0) }
+        presetHotKeys.removeAll()
+        guard !keys.isEmpty else { return }
+        installHotKeyHandler()
+        for (index, key) in keys {
+            var ref: EventHotKeyRef?
+            let id = EventHotKeyID(signature: Self.hotKeySignature, id: Self.firstPresetID + UInt32(index))
+            let r = RegisterEventHotKey(key.code, key.modifiers, id, GetApplicationEventTarget(), 0, &ref)
+            if r == noErr, let ref { presetHotKeys.append(ref) } else { Log.write("atajo \(index + 1): no se pudo registrar su tecla (\(r))") }
         }
     }
 }
@@ -118,6 +140,11 @@ private func hotKeyCallback(_ next: EventHandlerCallRef?, _ event: EventRef?, _ 
     var hk = EventHotKeyID()
     GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                       nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
+    if hk.id >= MediaKeyTap.firstPresetID {
+        let index = Int(hk.id - MediaKeyTap.firstPresetID)
+        DispatchQueue.main.async { MediaKeyTap.shared.presetHandler?(index) }
+        return noErr
+    }
     let up = hk.id == 2 || hk.id == 4
     let fine = hk.id >= 3
     DispatchQueue.main.async { MediaKeyTap.shared.dispatch(up: up, fine: fine, source: "atajo") }

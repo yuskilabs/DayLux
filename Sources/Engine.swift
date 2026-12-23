@@ -38,7 +38,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var locationText = ""
 
     // MARK: Ajustes (se guardan solos)
-    @Published var autoMode = true          { didSet { save(autoMode, "autoMode"); apply(force: true) } }
+    @Published var autoMode = true          { didSet { save(autoMode, "autoMode"); if autoMode { returnDate = nil }; apply(force: true) } }
     @Published var minBrightness = 10.0     { didSet { save(minBrightness, "minBrightness"); settingsChanged() } }
     @Published var maxBrightness = 80.0     { didSet { save(maxBrightness, "maxBrightness"); settingsChanged() } }
     @Published var curveFactor = 0.8        { didSet { save(curveFactor, "curveFactor"); settingsChanged() } }
@@ -57,7 +57,13 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Curva de brillo con puntos editables (sustituye a mínimo, máximo y factor desde la 1.8).
     @Published var curve = BrightnessCurve.standard { didSet { if !loading { saveJSON(curve, "curve") }; settingsChanged() } }
     @Published var learnFromAdjustments = false { didSet { save(learnFromAdjustments, "learn") } }
-    @Published var presets = BrightnessPreset.defaults { didSet { if !loading { saveJSON(presets, "presets") } } }
+    @Published var presets = BrightnessPreset.defaults { didSet { if !loading { saveJSON(presets, "presets"); if presets.map(\.key) != oldValue.map(\.key) { registerPresetKeys() } } } }
+    /// Cuándo se vuelve a la curva tras usar un atajo: minutos, 0 = nunca, -1 = al amanecer siguiente.
+    @Published var presetReturn = -1        { didSet { save(presetReturn, "presetReturn"); if !loading && returnDate != nil { scheduleReturn() } } }
+    /// Momento en que se volverá a la curva (nil si no está previsto).
+    @Published private(set) var returnDate: Date? { didSet { if !loading { defaults.set(returnDate, forKey: "returnDate") } } }
+    /// Recoge los cambios de brillo hechos con los botones del monitor.
+    @Published var followMonitor = true     { didSet { save(followMonitor, "followMonitor") } }
     @Published var showPercent = false      { didSet { save(showPercent, "showPercent") } }
     /// Borra el ajuste manual sobre la curva al amanecer de cada día.
     @Published var resetOffsetDaily = false { didSet { save(resetOffsetDaily, "resetOffsetDaily"); if resetOffsetDaily && !loading { markResetDone() } } }
@@ -99,6 +105,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         recomputeDay(force: true)
         rediscover()
         setupKeys()
+        MediaKeyTap.shared.presetHandler = { [weak self] i in self?.applyPresetShowing(i) }
+        registerPresetKeys()
         defaults.removeObject(forKey: "autoUpdate")   // ajuste de la 1.4-1.5, ya sin uso
 
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
@@ -112,6 +120,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             self?.appActivated(app?.bundleIdentifier)
         }
         appActivated(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        Updater.shared.start()
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self?.fetchClouds(onlyIfStale: true) }
@@ -168,6 +177,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let data = defaults.data(forKey: "presets"), let p = try? JSONDecoder().decode([BrightnessPreset].self, from: data), p.count == 3 {
             presets = p
         }
+        presetReturn = defaults.object(forKey: "presetReturn") as? Int ?? presetReturn
+        returnDate = autoMode ? nil : defaults.object(forKey: "returnDate") as? Date
+        followMonitor = b("followMonitor") ?? followMonitor
         learnFromAdjustments = b("learn") ?? learnFromAdjustments
         showPercent = b("showPercent") ?? showPercent
         if let data = defaults.data(forKey: "appRules"), let r = try? JSONDecoder().decode([AppRule].self, from: data) {
@@ -333,7 +345,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func tick() {
         recomputeDay()
         dailyResetIfNeeded()
+        if let r = returnDate, Date() >= r {
+            Log.write("vuelta automática a la curva")
+            autoMode = true
+        }
         apply()
+        pollMonitor()
     }
 
     private func apply(force: Bool = false) {
@@ -395,11 +412,25 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     /// El usuario mueve el control de brillo.
     func userSetBrightness(_ v: Double) {
-        brightness = v
-        if activeRule != nil {      // cambio pasajero: no toca ni la curva ni el brillo guardado de la app
-            send(v, smooth: false)
-            return
+        adopt(v)
+        send(v, smooth: false)
+    }
+
+    /// Recoge el brillo puesto con los botones del monitor. Vale como un ajuste manual más.
+    func pollMonitor() {
+        guard followMonitor, connected, !screensAsleep, ddcWarning == nil else { return }
+        display.pollExternalChange { [weak self] v in
+            guard let self, self.followMonitor, !self.screensAsleep else { return }
+            Log.write(String(format: "brillo cambiado en el monitor: %.0f %%", v))
+            self.adopt(v)
+            self.lastSent = self.display.raw(for: v)
         }
+    }
+
+    /// Da por bueno un brillo elegido por el usuario, sin enviarlo al monitor.
+    private func adopt(_ v: Double) {
+        brightness = v
+        guard activeRule == nil else { return }     // cambio pasajero: no toca ni la curva ni el brillo guardado de la app
         if autoMode {
             // Se aprende como desplazamiento sobre la curva (como el ajuste manual de Lunar).
             let now = Date()
@@ -409,7 +440,6 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             rebuildCurve()
             if learnFromAdjustments { scheduleLearning() }
         }
-        send(v, smooth: false)
     }
 
     func resetOffset() { manualOffset = 0 }
@@ -469,6 +499,48 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         brightnessKnown = true
         brightnessBeforeRule = v        // si manda una app, el atajo se mantiene al salir de ella
         userSetBrightness(v)
+        scheduleReturn()
+    }
+
+    /// Atajo pedido con una tecla o una URL: muestra también el indicador en pantalla.
+    private func applyPresetShowing(_ i: Int) {
+        guard presets.indices.contains(i) else { return }
+        applyPreset(i)
+        BrightnessHUD.shared.show(brightness)
+    }
+
+    private func scheduleReturn() {
+        switch presetReturn {
+        case 0: returnDate = nil
+        case -1: returnDate = nextSunrise()
+        default: returnDate = Date().addingTimeInterval(Double(presetReturn) * 60)
+        }
+    }
+
+    /// Sigue en manual, sin volver a la curva.
+    func cancelReturn() { returnDate = nil }
+
+    private func nextSunrise() -> Date {
+        let now = Date()
+        for days in 0...1 {
+            guard let d = Calendar.current.date(byAdding: .day, value: days, to: now) else { continue }
+            if let s = Solar.dayInfo(for: d, latitude: latitude, longitude: longitude).sunrise, s > now { return s }
+        }
+        return now.addingTimeInterval(86400)     // latitudes sin amanecer
+    }
+
+    // MARK: Teclas de los atajos
+    func registerPresetKeys() {
+        MediaKeyTap.shared.setPresetHotKeys(presets.enumerated().compactMap { i, p in p.key.map { (index: i, key: $0) } })
+    }
+
+    /// Asigna una tecla (nil la quita). Si la tenía otro atajo, se le quita.
+    func setPresetKey(_ key: PresetKey?, for id: UUID) {
+        var p = presets
+        for i in p.indices {
+            if p[i].id == id { p[i].key = key } else if let key, key.sameKeys(as: p[i].key) { p[i].key = nil }
+        }
+        presets = p
     }
 
     // MARK: URL (BetterTouchTool, Atajos…)
@@ -481,7 +553,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         func number(_ k: String) -> Double? { items.first { $0.name == k }?.value.flatMap { Double($0) } }
         switch cmd {
         case "auto": autoMode = true
-        case "manual": autoMode = false
+        case "manual": autoMode = false; cancelReturn()
         case "toggle": autoMode.toggle()
         case "up", "down": brightnessKey(up: cmd == "up", fine: false)
         case "set":
@@ -491,10 +563,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                 BrightnessHUD.shared.show(c)
             }
         case "preset":
-            if let n = Int(url.lastPathComponent), presets.indices.contains(n - 1) {
-                applyPreset(n - 1)
-                BrightnessHUD.shared.show(min(100, max(0, presets[n - 1].value)))
-            }
+            if let n = Int(url.lastPathComponent) { applyPresetShowing(n - 1) }
         default: break
         }
     }
@@ -581,7 +650,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             keysEnabled: keysEnabled, plainFKeys: plainFKeys, keyStep: keyStep,
             learnFromAdjustments: learnFromAdjustments, showPercent: showPercent,
             resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength,
-            appRules: appRules)
+            appRules: appRules, presetReturn: presetReturn, followMonitor: followMonitor,
+            checkUpdates: Updater.shared.automatic)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let panel = NSSavePanel()
         panel.title = "Exportar ajustes de DayLux"
@@ -630,6 +700,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.showPercent { showPercent = v }
         if let v = b.resetOffsetDaily { resetOffsetDaily = v }
         if let v = b.appRules { appRules = v }
+        if let v = b.presetReturn { presetReturn = v }
+        if let v = b.followMonitor { followMonitor = v }
+        if let v = b.checkUpdates { Updater.shared.automatic = v }
         if let v = b.cloudStrength { cloudStrength = v }
         if let v = b.cloudEnabled { cloudEnabled = v }
         if let v = b.autoMode { autoMode = v }
@@ -769,4 +842,7 @@ struct SettingsBackup: Codable {
     var cloudEnabled: Bool?
     var cloudStrength: Double?
     var appRules: [AppRule]?
+    var presetReturn: Int?
+    var followMonitor: Bool?
+    var checkUpdates: Bool?
 }
