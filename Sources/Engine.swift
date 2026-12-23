@@ -77,6 +77,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var activeRule: AppRule?
     private var frontApp: String?
     private var brightnessBeforeRule = 50.0
+    /// Hasta la primera lectura del monitor no se sabe qué brillo había antes de la app.
+    private var brightnessKnown = false
     private var learnPaused = false
     private var learnWork: DispatchWorkItem?
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
@@ -464,6 +466,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard presets.indices.contains(i) else { return }
         autoMode = false
         let v = min(100, max(0, presets[i].value))
+        brightnessKnown = true
         brightnessBeforeRule = v        // si manda una app, el atajo se mantiene al salir de ella
         userSetBrightness(v)
     }
@@ -517,6 +520,11 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                 self.setWarning(nil)
             }
             if let c = current, !self.autoMode, self.activeRule == nil { self.brightness = Double(c) }
+            if let c = current, !self.brightnessKnown {
+                // Si DayLux arranca con una app con brillo propio delante, al salir se vuelve al que tenía el monitor.
+                if self.activeRule != nil { self.brightnessBeforeRule = self.autoMode ? self.autoTarget : Double(c) }
+                self.brightnessKnown = true
+            }
             self.lastSent = nil
             self.recomputeDay()
             self.apply(force: true)

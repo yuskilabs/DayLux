@@ -479,7 +479,7 @@ private struct KeyboardSettings: View {
         VStack(alignment: .leading, spacing: 14) {
             Card {
                 ToggleRow("Teclas de brillo del teclado (F1/F2)",
-                          "Con Mayúsculas + Opción, los pasos son más finos",
+                          "Mantén la tecla para seguir cambiando. Con Mayúsculas + Opción, los pasos son más finos",
                           isOn: $engine.keysEnabled)
                 if engine.keysEnabled {
                     Line()
