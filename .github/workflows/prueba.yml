@@ -1,0 +1,32 @@
+name: Prueba visual
+on:
+  push:
+    branches: [claude/project-thread-w45ukq]
+permissions:
+  contents: write
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build.sh
+      - run: |
+          mkdir -p tmpsrc shots/${{ matrix.os }}
+          cp Sources/*.swift prueba/Shot.swift tmpsrc/
+          sed -i '' 's/^@main$//' tmpsrc/App.swift
+          swiftc -parse-as-library -target arm64-apple-macos13.0 -import-objc-header Sources/Bridging.h \
+            -framework IOKit -framework CoreLocation -framework ServiceManagement -framework SwiftUI -framework AppKit \
+            tmpsrc/*.swift -o build/DayLux.app/Contents/MacOS/DayLux
+          codesign --force --sign - build/DayLux.app
+          open -n build/DayLux.app --args "$PWD/shots/${{ matrix.os }}"
+          for i in $(seq 1 60); do grep -q "^fin" shots/${{ matrix.os }}/log.txt 2>/dev/null && break; sleep 1; done
+          cat shots/${{ matrix.os }}/log.txt; rm -rf tmpsrc
+      - if: always()
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git pull -q --rebase origin claude/project-thread-w45ukq && git push

@@ -77,6 +77,7 @@ struct PanelView: View {
                 Slider(value: Binding(get: { engine.brightness },
                                       set: { engine.userSetBrightness($0) }),
                        in: 0...100)
+                    .tint(.daylux)
                 Image(systemName: "sun.max")
                 Text("\(Int(engine.brightness.rounded()))").monospacedDigit().frame(width: 30, alignment: .trailing)
             }
@@ -84,10 +85,16 @@ struct PanelView: View {
             HStack {
                 Text("Automático según el sol")
                 Spacer()
-                Toggle("Automático según el sol", isOn: $engine.autoMode).labelsHidden().toggleStyle(.switch)
+                Toggle("Automático según el sol", isOn: $engine.autoMode).labelsHidden().toggleStyle(.switch).tint(.daylux)
             }
 
-            if engine.autoMode && abs(engine.manualOffset) >= 1 {
+            if let rule = engine.activeRule {
+                HStack(spacing: 6) {
+                    AppIcon(bundleID: rule.bundleID, size: 16)
+                    Text(String(format: "Brillo de %@: %.0f %%", rule.name, rule.value)).font(.caption)
+                }
+                .help("Al cambiar de app vuelve el brillo de antes")
+            } else if engine.autoMode && abs(engine.manualOffset) >= 1 {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(String(format: "Ajuste manual sobre la curva: %+.0f", engine.manualOffset))
                         .font(.caption)
@@ -135,7 +142,6 @@ struct PanelView: View {
                 Button("Salir") { NSApp.terminate(nil) }
             }
         }
-        .tint(.daylux)
         .padding(14)
         .frame(width: 340)
     }

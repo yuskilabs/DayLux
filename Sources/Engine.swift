@@ -71,6 +71,13 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var cloudHours: [(date: Date, cover: Double)] = []
     private var cloudFetched: Date?
     private var cloudTimer: Timer?
+    /// Brillo propio de algunas apps mientras están delante.
+    @Published var appRules: [AppRule] = [] { didSet { if !loading { saveJSON(appRules, "appRules"); updateActiveRule() } } }
+    /// Regla que se está aplicando ahora (nil = manda la curva o el brillo manual).
+    @Published private(set) var activeRule: AppRule?
+    private var frontApp: String?
+    private var brightnessBeforeRule = 50.0
+    private var learnPaused = false
     private var learnWork: DispatchWorkItem?
     @Published var launchAtLogin = false    { didSet { if !loading { setLaunchAtLogin(launchAtLogin) } } }
 
@@ -98,6 +105,11 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         cloudTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in self?.fetchClouds() }
         fetchClouds()
         let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.appActivated(app?.bundleIdentifier)
+        }
+        appActivated(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self?.rediscover() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { self?.fetchClouds(onlyIfStale: true) }
@@ -156,6 +168,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         learnFromAdjustments = b("learn") ?? learnFromAdjustments
         showPercent = b("showPercent") ?? showPercent
+        if let data = defaults.data(forKey: "appRules"), let r = try? JSONDecoder().decode([AppRule].self, from: data) {
+            appRules = r
+        }
         resetOffsetDaily = b("resetOffsetDaily") ?? resetOffsetDaily
         cloudEnabled = b("cloudEnabled") ?? cloudEnabled
         cloudStrength = d("cloudStrength") ?? cloudStrength
@@ -262,6 +277,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         defaults.set(today, forKey: "offsetResetDay")
         guard abs(manualOffset) >= 0.01 else { return }
         learnWork?.cancel()
+        learnWork = nil
+        learnPaused = false
         Log.write(String(format: "ajuste manual borrado al amanecer (era %+.1f)", manualOffset))
         manualOffset = 0
     }
@@ -318,7 +335,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func apply(force: Bool = false) {
-        guard !loading, autoMode else { return }
+        guard !loading else { return }
+        if activeRule != nil {      // manda la app; solo se reenvía si hace falta (monitor reconectado, otra escala…)
+            if force { send(brightness, smooth: smoothTransitions) }
+            return
+        }
+        guard autoMode else { return }
         let target = autoTarget
         brightness = target
         let v = display.raw(for: target)   // unidades DDC: cambia cada 1/4 de punto en el PA32QCV
@@ -328,9 +350,54 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
+    private func send(_ v: Double, smooth: Bool) {
+        lastSent = display.raw(for: v)
+        display.set(v, smooth: smooth)
+    }
+
+    // MARK: Brillo por app
+    /// Cambia la app que está delante. DayLux no cuenta: así, al abrir sus ajustes se sigue viendo el brillo de la app.
+    func appActivated(_ bundleID: String?) {
+        guard bundleID != Bundle.main.bundleIdentifier else { return }
+        frontApp = bundleID
+        updateActiveRule()
+    }
+
+    private func updateActiveRule() {
+        let rule = appRules.first { $0.bundleID == frontApp }
+        guard rule != activeRule else { return }
+        let old = activeRule
+        if old == nil {
+            brightnessBeforeRule = brightness
+            // El brillo de la app no debe aprenderse como punto de la curva.
+            learnPaused = learnWork != nil
+            learnWork?.cancel()
+            learnWork = nil
+        }
+        activeRule = rule
+        if let rule {
+            guard old?.bundleID != rule.bundleID || old?.value != rule.value else { return }
+            brightness = rule.value
+            send(rule.value, smooth: smoothTransitions)
+        } else {
+            if autoMode {
+                apply(force: true)
+            } else {
+                brightness = brightnessBeforeRule
+                send(brightness, smooth: smoothTransitions)
+            }
+            if learnPaused && learnFromAdjustments { scheduleLearning() }
+            learnPaused = false
+        }
+    }
+
     /// El usuario mueve el control de brillo.
     func userSetBrightness(_ v: Double) {
         brightness = v
+        if activeRule != nil {      // cambio pasajero: no toca ni la curva ni el brillo guardado de la app
+            send(v, smooth: false)
+            return
+        }
         if autoMode {
             // Se aprende como desplazamiento sobre la curva (como el ajuste manual de Lunar).
             let now = Date()
@@ -340,8 +407,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             rebuildCurve()
             if learnFromAdjustments { scheduleLearning() }
         }
-        lastSent = display.raw(for: v)
-        display.set(v, smooth: false)
+        send(v, smooth: false)
     }
 
     func resetOffset() { manualOffset = 0 }
@@ -365,7 +431,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     /// Guarda el brillo actual como punto de la curva, a la altura del sol de ahora.
     func addCurrentToCurve() {
+        guard activeRule == nil else { return }
         learnWork?.cancel()
+        learnWork = nil
         var c = curve
         // Con nubes, el punto se guarda como brillo de cielo despejado para no estropear la curva.
         let r = cloudReduction(at: Date())
@@ -382,7 +450,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func scheduleLearning() {
         learnWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
-            guard let self, self.autoMode, self.learnFromAdjustments, abs(self.manualOffset) >= 0.5 else { return }
+            guard let self else { return }
+            self.learnWork = nil
+            guard self.autoMode, self.learnFromAdjustments, abs(self.manualOffset) >= 0.5 else { return }
             self.addCurrentToCurve()
         }
         learnWork = w
@@ -393,7 +463,9 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     func applyPreset(_ i: Int) {
         guard presets.indices.contains(i) else { return }
         autoMode = false
-        userSetBrightness(min(100, max(0, presets[i].value)))
+        let v = min(100, max(0, presets[i].value))
+        brightnessBeforeRule = v        // si manda una app, el atajo se mantiene al salir de ella
+        userSetBrightness(v)
     }
 
     // MARK: URL (BetterTouchTool, Atajos…)
@@ -444,7 +516,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                 self.status = "Conectado por DDC/CI"
                 self.setWarning(nil)
             }
-            if let c = current, !self.autoMode { self.brightness = Double(c) }
+            if let c = current, !self.autoMode, self.activeRule == nil { self.brightness = Double(c) }
             self.lastSent = nil
             self.recomputeDay()
             self.apply(force: true)
@@ -500,7 +572,8 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             useSystemLocation: useSystemLocation, latitude: latitude, longitude: longitude,
             keysEnabled: keysEnabled, plainFKeys: plainFKeys, keyStep: keyStep,
             learnFromAdjustments: learnFromAdjustments, showPercent: showPercent,
-            resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength)
+            resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength,
+            appRules: appRules)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let panel = NSSavePanel()
         panel.title = "Exportar ajustes de DayLux"
@@ -548,6 +621,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.learnFromAdjustments { learnFromAdjustments = v }
         if let v = b.showPercent { showPercent = v }
         if let v = b.resetOffsetDaily { resetOffsetDaily = v }
+        if let v = b.appRules { appRules = v }
         if let v = b.cloudStrength { cloudStrength = v }
         if let v = b.cloudEnabled { cloudEnabled = v }
         if let v = b.autoMode { autoMode = v }
@@ -686,4 +760,5 @@ struct SettingsBackup: Codable {
     var resetOffsetDaily: Bool?
     var cloudEnabled: Bool?
     var cloudStrength: Double?
+    var appRules: [AppRule]?
 }
