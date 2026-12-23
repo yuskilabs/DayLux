@@ -1,0 +1,17 @@
+OK   sin app: curva  brillo=79.79107651826382 offset=0.0
+OK   Safari 33  brillo=33.0 offset=0.0
+OK   DayLux no cuenta  brillo=33.0 offset=0.0
+OK   slider en vivo  brillo=40.0 offset=0.0
+OK   cambio pasajero sin offset  brillo=55.0 offset=0.0
+FALLO no se aprende  brillo=55.0 offset=0.0
+OK   de app a app  brillo=90.0 offset=0.0
+OK   vuelve la curva  brillo=79.79107651826382 offset=0.0
+OK   manual: Safari  brillo=40.0 offset=0.0
+OK   manual: vuelve a 22  brillo=22.0 offset=0.0
+OK   atajo se mantiene  brillo=50.0 offset=0.0
+OK   auto dentro de la app no cambia  brillo=40.0 offset=0.0
+OK   quitar la app  brillo=79.79107651826382 offset=0.0
+OK   añadir la app actual  brillo=40.0 offset=0.0
+activa=true clave=true
+activa=true clave=true
+fin
