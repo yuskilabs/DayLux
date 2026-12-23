@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Mac Intel: su cola va fluida y compila para Apple Silicon (-target arm64). Los de Apple Silicon (macos-latest) se saturan.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
