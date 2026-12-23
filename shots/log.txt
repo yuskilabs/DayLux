@@ -1,0 +1,19 @@
+OK   escribe  brillo=50.0 offset=0.0 monitor=200 vuelve=nil
+OK   sin cambios  brillo=50.0 offset=0.0 monitor=200 vuelve=nil
+OK   manual: sigue al monitor  brillo=25.0 offset=0.0 monitor=100 vuelve=nil
+OK   auto: es un ajuste sobre la curva  brillo=25.0 offset=15.0 monitor=100 vuelve=nil
+OK   auto: no se lo pisa  brillo=25.0 offset=15.0 monitor=100 vuelve=nil
+OK   gana el cambio hecho en la app  brillo=30.0 offset=20.0 monitor=120 vuelve=nil
+OK   monitor que ignora el brillo: no se confunde  brillo=20.0 offset=10.0 monitor=300 vuelve=nil
+OK   atajo: vuelve en 1 h  brillo=100.0 offset=0.0 monitor=400 vuelve=Optional(2026-12-23 18:43:58 +0000)
+OK   al amanecer  brillo=100.0 offset=0.0 monitor=400 vuelve=Optional(2026-12-24 07:27:46 +0000)
+OK   auto a mano la anula  brillo=10.0 offset=0.0 monitor=400 vuelve=nil
+OK   nunca  brillo=10.0 offset=0.0 monitor=40 vuelve=nil
+OK   vuelve sola  brillo=10.0 offset=0.0 monitor=40 vuelve=nil
+F13=F13 ⌃⌥1=⌃⌥1
+OK   no valen F1 ni una letra sola  brillo=10.0 offset=0.0 monitor=40 vuelve=nil
+OK   una tecla, un atajo  brillo=10.0 offset=0.0 monitor=40 vuelve=nil
+OK   atajos de versiones anteriores  brillo=10.0 offset=0.0 monitor=40 vuelve=nil
+OK   la tecla activa Fotos  brillo=100.0 offset=0.0 monitor=400 vuelve=Optional(2026-12-23 18:44:15 +0000)
+OK   versiones  brillo=100.0 offset=0.0 monitor=400 vuelve=Optional(2026-12-23 18:44:15 +0000)
+fin
