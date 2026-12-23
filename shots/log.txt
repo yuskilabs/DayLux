@@ -1,0 +1,11 @@
+OK   auto: 50 % al momento  brillo=10.0 offset=0.0 monitor=200 vuelve=nil
+OK   no lo pisa mientras se apaga  brillo=10.0 offset=0.0 monitor=200 vuelve=nil
+OK   cancelado: vuelve la curva  brillo=10.0 offset=0.0 monitor=40 vuelve=nil
+OK   manual: 60 %  brillo=22.0 offset=0.0 monitor=240 vuelve=nil
+OK   al arrancar vuelve el 22  brillo=22.0 offset=0.0 monitor=88 vuelve=nil
+OK   y se queda  brillo=22.0 offset=0.0 monitor=88 vuelve=nil
+OK   corta la transición  brillo=100.0 offset=0.0 monitor=240 vuelve=Optional(2026-12-24 07:27:46 +0000)
+OK   y no sigue  brillo=100.0 offset=0.0 monitor=240 vuelve=Optional(2026-12-24 07:27:46 +0000)
+OK   desactivado: nada  brillo=30.0 offset=0.0 monitor=120 vuelve=Optional(2026-12-24 07:27:46 +0000)
+OK   motivo del cierre  brillo=30.0 offset=0.0 monitor=120 vuelve=Optional(2026-12-24 07:27:46 +0000)
+fin
