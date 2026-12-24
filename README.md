@@ -4,8 +4,6 @@
 
 # DayLux
 
-> Antes se llamaba **BrilloSolar**. La 2.0 trae sola tus ajustes, la curva y los atajos. Como el identificador es nuevo (`com.yuskilabs.daylux`), hay que abrirla una vez con «Abrir igualmente», volver a activar el permiso de las teclas y, si la usabas, la opción «Abrir al iniciar sesión». Después puedes borrar BrilloSolar de Aplicaciones y de *Ajustes › General › Ítems de inicio*.
-
 App de barra de menús para macOS que ajusta el brillo de un monitor externo por **DDC/CI**. Sigue una curva que depende de la **posición del sol** en tu ubicación, al estilo del modo «Location» de Lunar. Pensada para el ASUS ProArt PA32QCV, aunque debería funcionar con cualquier monitor que acepte DDC/CI.
 
 
