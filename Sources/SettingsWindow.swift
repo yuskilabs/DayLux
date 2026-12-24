@@ -54,7 +54,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 660),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 700),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = "Ajustes de DayLux"
@@ -101,13 +101,17 @@ struct SettingsRootView: View {
             sidebar
             Divider()
             VStack(alignment: .leading, spacing: 0) {
-                Text(navigation.section.rawValue)
-                    .font(.title2.weight(.semibold))
-                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
+                if navigation.section == .curve {
+                    CurveSky()      // no se desplaza, para ver la curva mientras se mueven los sliders
+                } else {
+                    Text(navigation.section.rawValue)
+                        .font(.title2.weight(.semibold))
+                        .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
+                }
                 ScrollView {
                     content
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24).padding(.bottom, 24).padding(.top, 2)
+                        .padding(.horizontal, 24).padding(.bottom, 24).padding(.top, navigation.section == .curve ? 14 : 2)
                 }
                 .id(navigation.section)     // cada sección empieza arriba
             }
@@ -133,13 +137,13 @@ struct SettingsRootView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.white)
                             .frame(width: 24, height: 24)
-                            .background(RoundedRectangle(cornerRadius: 6)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(s.color))
                         Text(s.rawValue).fontWeight(selected ? .medium : .regular)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(selected ? 0.11 : 0)))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(selected ? 0.11 : 0)))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -171,12 +175,14 @@ struct SettingsRootView: View {
 
 /// Grupo de filas con fondo y borde redondeado.
 private struct Card<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.09)))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(scheme == .dark ? Color.white.opacity(0.055) : Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
 }
 
@@ -204,8 +210,8 @@ private struct Row<Control: View>: View {
             Spacer(minLength: 8)
             control
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .frame(minHeight: 42)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(minHeight: 46)
     }
 }
 
@@ -242,7 +248,7 @@ private struct SliderRow: View {
 }
 
 private struct Line: View {
-    var body: some View { Divider().padding(.leading, 14) }
+    var body: some View { Divider().padding(.leading, 16) }
 }
 
 private struct Note: View {
@@ -257,21 +263,40 @@ private struct Note: View {
 
 // MARK: - Curva
 
+/// Editor de la curva sobre el cielo de ahora.
+private struct CurveSky: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            SkyBackground(elevation: engine.elevation, afternoon: engine.isAfternoon(Date()), dullness: engine.skyDullness)
+            DayCurveView(editable: true, includeOffset: false, bleed: 36)
+                .padding(.top, 52).padding(.bottom, 36)
+            Text(SettingsSection.curve.rawValue).font(.title2.weight(.semibold))
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .padding(.leading, 24).padding(.top, 16)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottom) {
+            HStack {
+                Text("0 h"); Spacer(); Text("6 h"); Spacer(); Text("12 h"); Spacer(); Text("18 h"); Spacer(); Text("24 h")
+            }
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            .padding(.horizontal, 12).padding(.bottom, 10)
+            .allowsHitTesting(false)
+        }
+        .foregroundStyle(.white)
+        .frame(height: 272)
+        .clipped()
+    }
+}
+
 private struct CurveSettings: View {
     @EnvironmentObject var engine: Engine
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Card {
-                VStack(spacing: 5) {
-                    DayCurveView(editable: true, includeOffset: false).frame(height: 200)
-                    HStack {
-                        Text("0 h"); Spacer(); Text("6 h"); Spacer(); Text("12 h"); Spacer(); Text("18 h"); Spacer(); Text("24 h")
-                    }
-                    .font(.caption2).foregroundStyle(.secondary)
-                }
-                .padding(12)
-            }
             HStack(alignment: .top) {
                 Note("Clic: añadir punto. Arrastrar: mover. Doble clic: borrar.\nLa mañana y la tarde son independientes, y la curva se adapta sola a cada estación.")
                 Spacer()
@@ -339,7 +364,7 @@ private struct CloudSettings: View {
                             Text(engine.cloudStatus)
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 14).padding(.vertical, 11)
+                        .padding(.horizontal, 16).padding(.vertical, 11)
                     }
                 }
                 if !engine.skyComparison.isEmpty { Note(engine.skyComparison) }
@@ -374,7 +399,7 @@ private struct AppSettings: View {
                     Text("Todavía no hay ninguna app. Añade una y elige su brillo.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 14).padding(.vertical, 22)
+                        .padding(.horizontal, 16).padding(.vertical, 22)
                 }
                 ForEach(engine.appRules) { rule in
                     HStack(spacing: 12) {
@@ -391,7 +416,7 @@ private struct AppSettings: View {
                         .help("Quitar \(rule.name)")
                         .accessibilityLabel("Quitar \(rule.name)")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .padding(.horizontal, 16).padding(.vertical, 9)
                     if rule.id != engine.appRules.last?.id { Line() }
                 }
             }
@@ -471,7 +496,7 @@ private struct PresetSettings: View {
                             .frame(width: 46, alignment: .trailing)
                         keyButton(p)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
                     if p.id != engine.presets.last?.id { Line() }
                 }
             }

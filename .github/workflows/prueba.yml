@@ -1,0 +1,34 @@
+name: Prueba temporal
+on:
+  push:
+    branches: [claude/project-thread-kyeuyh]
+permissions:
+  contents: write
+jobs:
+  capturas:
+    runs-on: macos-26-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          D=$PWD/shots; mkdir -p "$D" tmpsrc
+          (bash build.sh 2>&1 | grep -E "error|warning: |Listo|codesign" ) | tee "$D/build.txt"
+          cp Sources/*.swift prueba/Shot.swift tmpsrc/
+          sed -i '' 's/Date()/Fake.now/g' tmpsrc/SkyView.swift
+          sed -i '' 's/Date().timeIntervalSince(engine.dayStart)/Fake.now.timeIntervalSince(engine.dayStart)/' tmpsrc/CurveView.swift
+          sed -i '' -e 's/let now = Date(), afternoon/let now = Fake.now, afternoon/' -e 's/cloudEnabled ? currentSky?.dullness(at: Date(), method: skyMethod) ?? 0 : 0/Fake.dull/' tmpsrc/Engine.swift
+          swiftc -parse-as-library -target x86_64-apple-macos13.0 -import-objc-header Sources/Bridging.h \
+            -framework IOKit -framework CoreLocation -framework ServiceManagement -framework SwiftUI -framework AppKit \
+            tmpsrc/*.swift -o build/DayLux.app/Contents/MacOS/DayLux 2>&1 | tee -a "$D/build.txt"
+          codesign --force --sign - build/DayLux.app
+          open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"
+          for i in $(seq 1 900); do
+            if [ -f $D/req ]; then read N NAME < $D/req || true; if [ "$N" = 0 ]; then screencapture -x "$D/$NAME.png"; else screencapture -x -o -l "$N" "$D/$NAME.png"; fi; rm -f $D/req; fi
+            grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.2
+          done
+          cat $D/log.txt
+      - if: always()
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f shots && git commit -qm "Capturas de prueba [skip ci]" && git push

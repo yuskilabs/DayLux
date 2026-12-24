@@ -260,7 +260,21 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         defaults.set(atNight, forKey: "offsetLowAtNight")
     }
 
+    /// Parte del día en palabras, para la cabecera del panel.
+    var dayPeriod: String {
+        let now = Date(), afternoon = isAfternoon(now)
+        if elevation < -6 { return "Noche" }
+        if elevation < 5 { return afternoon ? "Atardecer" : "Amanecer" }
+        if let noon = day.noon, abs(now.timeIntervalSince(noon)) < 3600 { return "Mediodía" }
+        return afternoon ? "Tarde" : "Mañana"
+    }
+
     // MARK: Nubosidad
+    /// Lo gris que está ahora el cielo (0-1), para dibujarlo. Sin datos o sin la opción de nubes, despejado.
+    var skyDullness: Double {
+        cloudEnabled ? currentSky?.dullness(at: Date(), method: skyMethod) ?? 0 : 0
+    }
+
     /// Fracción (0-1) en que se reduce el brillo por encima del mínimo por las nubes.
     /// Con el cielo despejado no se toca; con el cielo del todo gris se aplica la reducción completa.
     func cloudReduction(at date: Date, method: SkyMethod? = nil) -> Double {

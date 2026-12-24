@@ -63,28 +63,47 @@ struct PanelView: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Banner().frame(height: 44)
-                HStack(spacing: 5) {
-                    Circle().fill(engine.connected ? Color.green : Color.red).frame(width: 7, height: 7)
+        VStack(spacing: 0) {
+            SkyHeader()
+            controls.padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 12)
+            Divider()
+            HStack(spacing: 2) {
+                Banner().frame(height: 24).help(engine.status)
+                Spacer()
+                Button { SettingsWindow.shared.show() } label: { Image(systemName: "gearshape") }
+                    .help("Ajustes…").accessibilityLabel("Ajustes")
+                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
+                    .help("Salir de DayLux").accessibilityLabel("Salir de DayLux")
+            }
+            .buttonStyle(IconButtonStyle())
+            .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 9)
+        }
+        .frame(width: 340)
+        .onAppear {
+            engine.pollMonitor()
+            updater.checkIfDue(3600)
+        }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            if let warning = engine.ddcWarning {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(warning).font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Reintentar") { engine.rediscover() }.controlSize(.small)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.12)))
+            } else if !engine.connected {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.red).frame(width: 7, height: 7)
                     Text(engine.status).font(.caption).foregroundStyle(.secondary)
                 }
-                if let warning = engine.ddcWarning {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Text(warning).font(.caption)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button("Reintentar") { engine.rediscover() }.controlSize(.small)
-                    }
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
-                }
-                updateNotice
             }
-
-            Divider()
+            updateNotice
 
             HStack {
                 Image(systemName: "sun.min")
@@ -93,11 +112,11 @@ struct PanelView: View {
                        in: 0...100)
                     .tint(.daylux)
                 Image(systemName: "sun.max")
-                Text("\(Int(engine.brightness.rounded()))").monospacedDigit().frame(width: 30, alignment: .trailing)
             }
+            .foregroundStyle(.secondary)
 
             HStack {
-                Text("Automático según el sol")
+                Text("Automático según el sol").fontWeight(.medium)
                 Spacer()
                 Toggle("Automático según el sol", isOn: $engine.autoMode).labelsHidden().toggleStyle(.switch).tint(.daylux)
             }
@@ -130,46 +149,19 @@ struct PanelView: View {
                 }
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(Array(engine.presets.enumerated()), id: \.element.id) { i, p in
                     Button { engine.applyPreset(i) } label: {
-                        VStack(spacing: 0) {
-                            Text(p.name.isEmpty ? "Atajo \(i + 1)" : p.name).lineLimit(1)
-                            Text("\(Int(p.value)) %").font(.caption2).foregroundStyle(.secondary)
+                        VStack(spacing: 1) {
+                            Text(p.name.isEmpty ? "Atajo \(i + 1)" : p.name).fontWeight(.medium).lineLimit(1)
+                            Text("\(Int(p.value)) %").font(.caption).foregroundStyle(.secondary)
                         }
+                        .padding(.horizontal, 6).padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
                     }
                 }
             }
-            .controlSize(.small)
-
-            DayCurveView(editable: false)
-                .frame(height: 90)
-
-            HStack(spacing: 14) {
-                Label(engine.day.sunrise.map { timeFormat.string(from: $0) } ?? "–", systemImage: "sunrise")
-                Label(engine.day.sunset.map { timeFormat.string(from: $0) } ?? "–", systemImage: "sunset")
-                if engine.cloudEnabled, let c = engine.cloudCover {
-                    Label(String(format: "%.0f %%", c), systemImage: c >= 60 ? "cloud.fill" : (c >= 20 ? "cloud.sun" : "sun.max"))
-                        .help(engine.cloudStatus)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            Divider()
-
-            HStack {
-                Button { SettingsWindow.shared.show() } label: { Label("Ajustes…", systemImage: "gearshape") }
-                Spacer()
-                Button("Salir") { NSApp.terminate(nil) }
-            }
-        }
-        .padding(14)
-        .frame(width: 340)
-        .onAppear {
-            engine.pollMonitor()
-            updater.checkIfDue(3600)
+            .buttonStyle(SoftButtonStyle())
         }
     }
 
@@ -204,8 +196,8 @@ struct PanelView: View {
             Spacer(minLength: 0)
             control().controlSize(.small)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.065)))
     }
 
 }
@@ -224,7 +216,6 @@ struct Banner: View {
     var body: some View {
         if let img = scheme == .dark ? Self.dark : Self.light {
             Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("DayLux")
         } else {
             Text("DayLux").font(.system(size: 20, weight: .bold, design: .rounded))
