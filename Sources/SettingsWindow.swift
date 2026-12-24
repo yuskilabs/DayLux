@@ -296,12 +296,10 @@ private struct CurveSky: View {
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
-            HStack {
-                Text("0 h"); Spacer(); Text("6 h"); Spacer(); Text("12 h"); Spacer(); Text("18 h"); Spacer(); Text("24 h")
-            }
-            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-            .padding(.horizontal, 12).padding(.bottom, 10)
+            HourScale()
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .padding(.bottom, 10)
             .allowsHitTesting(false)
         }
         .foregroundStyle(.white)
@@ -325,7 +323,7 @@ private struct CurveSettings: View {
                 BigSlider(title: "Máximo (mediodía)", value: Binding(get: { engine.curve.noon }, set: { engine.setCurveEnds(noon: $0) }))
             }
             Card {
-                SliderRow(title: "Altura del sol para el brillo de noche",
+                SliderRow(title: "Altura del sol para la noche",
                           detail: "−6°: fin del crepúsculo",
                           value: $engine.darkElevation, range: -18...5, format: "%.0f°")
             }

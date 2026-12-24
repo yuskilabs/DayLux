@@ -29,6 +29,7 @@ struct SkyHeader: View {
                 .frame(height: 58)
                 Text(engine.skyText)
                     .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: 196)
             }
             .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
             .padding(.top, 91)
@@ -147,6 +148,20 @@ struct ToggleTile: View {
     }
 }
 
+/// Horas bajo la gráfica, cada una en su sitio.
+struct HourScale: View {
+    var body: some View {
+        GeometryReader { g in
+            ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
+                Text("\(hour) h").fixedSize()
+                    .position(x: min(max(g.size.width * CGFloat(hour) / 24, 22), g.size.width - 24), y: 7)
+            }
+        }
+        .frame(height: 14)
+        .accessibilityHidden(true)
+    }
+}
+
 /// La curva de hoy. Al pasar el ratón muestra la hora y el brillo exacto.
 struct CurveModule: View {
     @EnvironmentObject var engine: Engine
@@ -166,11 +181,7 @@ struct CurveModule: View {
             .padding(.horizontal, 13)
             DayCurveView(editable: false) { reading = $0 }
                 .frame(height: 58)
-            HStack {
-                Text("0 h"); Spacer(); Text("6 h"); Spacer(); Text("12 h"); Spacer(); Text("18 h"); Spacer(); Text("24 h")
-            }
-            .font(.system(size: 10.5)).foregroundStyle(.secondary)
-            .padding(.horizontal, 13)
+            HourScale().font(.system(size: 10.5)).foregroundStyle(.secondary)
         }
         .padding(.top, 10).padding(.bottom, 7)
         .module()
