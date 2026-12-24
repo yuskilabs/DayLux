@@ -117,8 +117,10 @@ struct SkyView: View, Equatable {
     static func == (a: SkyView, b: SkyView) -> Bool { a.scene == b.scene && a.clouds == b.clouds }
 
     var body: some View {
+        // Se lee aquí y no dentro del Canvas: si no, SwiftUI no lo vuelve a dibujar al llegar la imagen.
+        let picture = image
         Canvas { context, size in
-            SkyPainter(scene: scene, size: size).paint(context, clouds: image, weather: clouds != nil)
+            SkyPainter(scene: scene, size: size).paint(context, clouds: picture, weather: clouds != nil)
         }
         .task(id: clouds) {
             guard let clouds else { return }
