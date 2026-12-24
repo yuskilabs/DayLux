@@ -18,6 +18,7 @@ jobs:
           cp Sources/*.swift prueba/Shot.swift tmpsrc/
           sed -i '' 's/Date()/Fake.now/g' tmpsrc/PanelParts.swift
           sed -i '' 's/Date().timeIntervalSince(engine.dayStart)/Fake.now.timeIntervalSince(engine.dayStart)/' tmpsrc/CurveView.swift
+          sed -i '' 's#NSApp.applicationIconImage#NSImage(contentsOf: Bundle.main.url(forResource: "AppIcon", withExtension: "icns")!)!#' tmpsrc/SettingsWindow.swift
           sed -i '' 's/private(set) var state/var state/' tmpsrc/Updater.swift
           sed -i '' -e 's/let now = Date(), afternoon/let now = Fake.now, afternoon/' -e 's/var s = currentSky?.scene(at: now) ?? SkyScene()/var s = Fake.scene ?? currentSky?.scene(at: now) ?? SkyScene()/' -e 's/sky.temperature(at: Date())/(Fake.scene == nil ? sky.temperature(at: Date()) : Fake.temp)/' tmpsrc/Engine.swift
           sed -i '' '/var skyScene: SkyScene {/{n;s/Date()/Fake.now/;}' tmpsrc/Engine.swift
@@ -26,7 +27,7 @@ jobs:
           if kill -0 $B 2>/dev/null; then echo "COLGADO" >> "$D/build.txt"; pkill swift-frontend; exit 1; fi
           wait $B || exit 1
           open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"
-          for i in $(seq 1 700); do
+          for i in $(seq 1 400); do
             if [ -f $D/req ]; then read N NAME < $D/req || true; if [ "$N" = 0 ]; then screencapture -x "$D/$NAME.png"; else screencapture -x -o -l "$N" "$D/$NAME.png"; fi; rm -f $D/req; fi
             grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.05
           done
