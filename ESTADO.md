@@ -1,12 +1,12 @@
-# DayLux (antes BrilloSolar): estado del proyecto
+# DayLux: estado del proyecto
 
-Última actualización: 24/12/2026 · última versión: **2.10.0**
+Última actualización: 24/12/2026 · última versión: **2.10.1**
 
 ## Qué es
 
 App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC/CI** el brillo del monitor **ASUS ProArt PA32QCV** siguiendo una curva según la posición del sol, al estilo del modo Location de Lunar. Además, F1/F2 del teclado controlan el brillo del monitor.
 
-- Repositorio: `yuskilabs/DayLux` (público; antes `yuskilabs/brillosolar`, GitHub redirige). Identificador: `com.yuskilabs.daylux` desde la 2.0 (antes `com.yuskilabs.brillosolar`; la 2.0 trae sus ajustes la primera vez).
+- Repositorio: `yuskilabs/DayLux` (público). Identificador: `com.yuskilabs.daylux`.
 - Mac: Apple Silicon, **macOS 27.3**, Magic Keyboard con Touch ID y teclado numérico, ratón Logitech G502 X.
 - Monitor por Thunderbolt/USB-C. **Escala DDC de brillo 0–400** (el monitor informa 400). VCP 0x10.
 
@@ -15,15 +15,15 @@ App de barra de menús para macOS (Swift + SwiftUI, sin Xcode). Ajusta por **DDC
 1. Se sube el cambio a `main`. GitHub Actions (`.github/workflows/compilar.yml`, runner `macos-26-intel` desde el 23/12/2026, que genera la app para Apple Silicon; los `macos-latest` se quedaban sin máquinas y fallaban tras 15-20 min en cola) compila con `build.sh`, firma con el certificado estable y publica el zip en la rama **`app`** (`DayLux_vX.Y.Z.zip` + `VERSION.txt`).
 2. Desde la sesión de Claude: `git clone --depth 1 -b app https://github.com/yuskilabs/DayLux` y **enviar el zip a Alejandro por el chat**, con la versión en el nombre (`DayLux_vX.Y.Z.zip`).
 3. Alejandro lo descomprime y sustituye la app en Aplicaciones él mismo. Desde la 2.5.0 también puede pulsar «Actualizar» en el panel: la app lee `VERSION.txt` y el zip de la rama `app` (raw.githubusercontent.com, con caché de 5 min). Todo lo que se sube a `main` y compila llega así a la app: no subir versiones a medias.
-4. **No se escribe nada en el Mac de Alejandro**: ni la carpeta `~/Downloads/Apps/BrilloSolar-build` ni los `.command` (Instalar, Gatekeeper, Diagnostico) se usan ya.
+4. **No se escribe nada en el Mac de Alejandro**: la carpeta de compilación en Descargas y los `.command` (Instalar, Gatekeeper, Diagnostico) ya no se usan.
 5. Si tras instalar una versión desde el zip dejan de funcionar F1/F2, Alejandro lo dirá y se revisa. Recordatorio: en macOS 27.3 la app tuvo que abrirse una vez con «Abrir igualmente» (Ajustes › Privacidad y seguridad) para que macOS respetara el permiso de Monitorización de entrada; un zip descargado lleva cuarentena y puede volver a pedirlo.
 6. Registro de la app: `~/Library/Logs/DayLux.log` (si hace falta, se le pide a Alejandro).
 
-Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` y se instalaba con `Instalar.command` o con la autoinstalación de la app (1.4-1.5). Alejandro pidió dejarlo y recibir el zip por el chat.
+Historia: hasta la 1.5 se copiaba el zip a una carpeta de Descargas y se instalaba con `Instalar.command` o con la autoinstalación de la app (1.4-1.5). Alejandro pidió dejarlo y recibir el zip por el chat.
 
 ## Firma
 
-- Certificado autofirmado «Yuskilabs» (válido hasta 2046) desde la 2.4.0; antes era «BrilloSolar Yuskilabs». El workflow toma el nombre y el certificado del propio secreto. SHA-1: `0d1a0be04c433dde423baefa114a8ea7f9d6cfbd`. Secretos del repositorio: `SIGN_P12` y `SIGN_P12_PASSWORD`. La clave nunca va en el código.
+- Certificado autofirmado «Yuskilabs» (válido hasta 2046) desde la 2.4.0. El workflow toma el nombre y el certificado del propio secreto. SHA-1: `0d1a0be04c433dde423baefa114a8ea7f9d6cfbd`. Secretos del repositorio: `SIGN_P12` y `SIGN_P12_PASSWORD`. La clave nunca va en el código.
 - Requisito designado estable: `identifier "com.yuskilabs.daylux" and certificate root = H"0d1a0be0…cfbd"`. Así macOS **conserva los permisos entre versiones**.
 - El Mac **no** necesita confiar en el certificado (probado: con y sin confianza funciona igual).
 
@@ -44,7 +44,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 
 **Detalles:**
 - El indicador de la barra de estado («Está accediendo al teclado y al ratón») es normal. Su botón abre «Anulación de las protecciones», aunque el permiso real está en Monitorización.
-- En Monitorización, BrilloSolar puede salir con icono genérico (caché de Ajustes).
+- En Monitorización, la app puede salir con icono genérico (caché de Ajustes).
 - Lunar está instalado: si se abre, puede pelearse por el brillo.
 - Compilar en el Mac del usuario con las Command Line Tools: `@State` de SwiftUI falla (falta el plugin de macros), por eso no se usa.
 - Los servidores de artefactos de GitHub Actions están bloqueados desde la sesión de Claude y desde el Mac; por eso se publica en la rama `app`. Los secretos del repositorio no se pueden crear desde la sesión: los pone el usuario a mano.
@@ -78,10 +78,11 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 1.7: icono de barra propio (arco solar con el sol pasado el mediodía; relleno en automático, hueco en manual), cabecera con icono y nombre en el panel, ajustes sin desplazamiento. Banners en `assets/banner-claro.png` y `assets/banner-oscuro.png` (script `assets/draw_banner.py`).
 - 1.7.1: icono de barra con arco más pequeño, sol más grande y trazo más grueso. Banner con letra redondeada tipo Helvetica Rounded Bold (M PLUS Rounded 1c ExtraBold, libre) y texto centrado con el logo.
 - 1.7.2: banner definitivo (Nunito: «Brillo» 600, «Solar» 900 con degradado ámbar; altura de la B = pantalla del monitor del logo, línea base en su borde inferior). El panel muestra el banner arriba, versión clara u oscura según el modo del sistema.
-- 1.8.0: curva con puntos editables (ventana «Editar curva…», por altura del sol, mañana y tarde independientes; sustituye a mínimo/máximo/factor, con migración automática). «Añadir este brillo a la curva» y opción «Aprender de mis ajustes» (2 min, desactivada por defecto). Tres atajos de brillo editables (Series 10, Normal 50, Fotos 100) y botón «Curva solar». URL brillosolar:// (auto, manual, toggle, set?brightness=N, up, down, preset/N). Tooltip en la gráfica. % opcional junto al icono. Logo de Yuskilabs al final del LÉEME.
-- 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://`. Scripts de la marca en assets/marca/.
+- 1.8.0: curva con puntos editables (ventana «Editar curva…», por altura del sol, mañana y tarde independientes; sustituye a mínimo/máximo/factor, con migración automática). «Añadir este brillo a la curva» y opción «Aprender de mis ajustes» (2 min, desactivada por defecto). Tres atajos de brillo editables (Series 10, Normal 50, Fotos 100) y botón «Curva solar». URL (auto, manual, toggle, set?brightness=N, up, down, preset/N). Tooltip en la gráfica. % opcional junto al icono. Logo de Yuskilabs al final del LÉEME.
+- 2.0.0: nombre **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://`. Scripts de la marca en assets/marca/.
 - 2.0.1: vuelven los sliders «Brillo mínimo (noche)» y «Brillo máximo (mediodía)» en Ajustes, conectados a la curva (mueven sus puntos de noche y mediodía y escalan los intermedios en proporción). «Sol a partir del cual es noche» pasa a llamarse «Altura del sol para el brillo de noche», con explicación.
-- 2.0.2: se quitan las URL antiguas brillosolar:// (Alejandro no las usa); solo queda daylux://.
+- 2.0.2: se quitan las URL antiguas (Alejandro no las usa); solo queda daylux://.
+- 2.10.1 (24/12/2026): fuera del código, del LÉEME y de este archivo el nombre antiguo de la app, a petición de Alejandro. Se quita el traspaso de ajustes desde la app anterior a la 2.0, que él ya no necesita.
 - 2.10.0 (24/12/2026): la gráfica de la curva, en el panel y en Ajustes, muestra solo las horas en que cambia el brillo (idea de Alejandro: la noche es siempre igual), desde una hora antes hasta una hora después (`DayWindow` en `Sources/CurveView.swift`); se ajusta sola a cada época del año. De noche, el punto de ahora se queda en el borde. En el panel es más alta y tiene el aspecto del editor: cielo, línea blanca y tus puntos (allí no se arrastran).
 - 2.9.0 (24/12/2026): nubes realistas (las de la 2.8.0, hechas con formas simples, le parecieron «muy cutres»; aprobó la maqueta de DayLux-diseno/nubes de los archivos del proyecto). `Sources/Clouds.swift` las calcula con Metal recorriendo la capa en 3D, con luz y sombras; el shader se compila en marcha (`makeLibrary(source:)`), así que no hace falta Xcode. Sale una imagen fija de 680×428 que se guarda y solo se rehace si cambian el sol, las nubes o el tiempo (valores redondeados en `CloudRequest`). Cada día usa una de cuatro formaciones. Si Metal fallara, se ve el cielo sin nubes y queda en el registro. Rayo con ramas y sombra fina en el tramo claro del arco. Medido en GitHub: la preparación al abrir la app, 1,2 s una vez; cada imagen, 40-80 ms de tarjeta gráfica y 1 ms de procesador.
 - 2.8.0 (24/12/2026): rediseño del panel y de los Ajustes (Alejandro eligió el «11» tras varias rondas de maquetas, en DayLux-diseno/rediseno-3 de los archivos del proyecto). Cabecera con el cielo real (`Sources/SkyView.swift`, dibujado con Canvas y fijo, sin animación): colores por altura del sol, distintos al amanecer y al atardecer, y según el tiempo; cirros, altocúmulos, cúmulos o cielo cubierto según las capas de Open-Meteo; lluvia, tormenta, niebla y nieve. Arco del logo como avance del día, con la luna y su fase de noche (`Sources/DayArc.swift`). Tiempo y temperatura bajo el porcentaje; sol que queda, en la ayuda del arco. Módulos (`Sources/PanelParts.swift`): slider grueso, Automático, Nubes, curva con hora y % al pasar el ratón, y aviso de actualización abajo. Los atajos salen del panel (no los usa) y se pueden mostrar con una opción en Ajustes › Atajos. Ajustes con barra lateral flotante de cristal, cielo en el editor de la curva y mínimo y máximo con la cifra en grande. Letra Kanit incluida en la app (licencia OFL). Open-Meteo se consulta siempre, aunque no se baje el brillo por nubes, porque hace falta para dibujar el cielo. Comprobado con capturas en GitHub Actions; ahí «Acerca de» se queda parada al pedir el icono al servicio de iconos de macOS (es del servidor, no de la app).
