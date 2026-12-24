@@ -4,8 +4,6 @@
 
 # DayLux
 
-> Antes se llamaba **BrilloSolar**. La 2.0 trae sola tus ajustes, la curva y los atajos. Como el identificador es nuevo (`com.yuskilabs.daylux`), hay que abrirla una vez con «Abrir igualmente», volver a activar el permiso de las teclas y, si la usabas, la opción «Abrir al iniciar sesión». Después puedes borrar BrilloSolar de Aplicaciones y de *Ajustes › General › Ítems de inicio*.
-
 App de barra de menús para macOS que ajusta el brillo de un monitor externo por **DDC/CI**. Sigue una curva que depende de la **posición del sol** en tu ubicación, al estilo del modo «Location» de Lunar. Pensada para el ASUS ProArt PA32QCV, aunque debería funcionar con cualquier monitor que acepte DDC/CI.
 
 
@@ -13,7 +11,7 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 
 - **Curva solar.** Calcula la altura del sol cada 15 segundos (algoritmo de la NOAA) y ajusta el brillo con toda la resolución DDC del monitor (en el PA32QCV, pasos de un cuarto de punto).
 - **El cielo de ahora.** El panel se abre con el cielo de tu ubicación: los colores cambian con la altura del sol y el tiempo que hace, y las nubes, con volumen, luz y sombras, son las que haya según su tipo (altas, medias o bajas) y cantidad. También hay lluvia, tormenta, niebla y nieve. Lo calcula la tarjeta gráfica como una imagen fija, sin animación, solo cuando cambia el cielo. El sol recorre el arco del logo desde el amanecer hasta el ocaso; de noche lo hace la luna, con su fase real. Debajo del porcentaje se lee el momento del día, el tiempo y la temperatura, y al dejar el ratón sobre el arco, cuánto sol queda.
-- **Curva con puntos editables.** En *Ajustes › Curva*, los sliders de brillo mínimo (noche) y máximo (mediodía) suben o bajan toda la curva conservando su forma. En la gráfica del día por horas: clic para añadir un punto, arrastrar para moverlo y doble clic para borrarlo. La mañana y la tarde son independientes. Los puntos se guardan por altura del sol (entre la elevación de «noche», −6° por defecto, y el mediodía solar), así que la curva se adapta sola a cada estación.
+- **Curva con puntos editables.** En *Ajustes › Curva*, los sliders de brillo mínimo (noche) y máximo (mediodía) suben o bajan toda la curva conservando su forma. La gráfica muestra solo las horas en que cambia el brillo, con una hora de margen a cada lado: clic para añadir un punto, arrastrar para moverlo y doble clic para borrarlo. La mañana y la tarde son independientes. Los puntos se guardan por altura del sol (entre la elevación de «noche», −6° por defecto, y el mediodía solar), así que la curva se adapta sola a cada estación.
 - **Ajuste manual.** Si mueves el brillo con la curva activa, el cambio se aplica como corrección sobre toda la curva. Un ajuste hecho de día no baja la noche por debajo del brillo mínimo; si de noche eliges menos, se respeta. Con «Añadir este brillo a la curva» se convierte en un punto fijo a esa altura del sol. Con «Aprender de mis ajustes» (desactivado por defecto) se hace solo cuando el ajuste se mantiene 2 minutos.
 - **Días nublados** (dos opciones, en *Ajustes › Días nublados* y *Ajustes › Curva*, desactivadas por defecto):
   - *Bajar el brillo si está nublado*: consulta cada 30 minutos la previsión por horas de [Open-Meteo](https://open-meteo.com) (gratis, sin clave) y baja el brillo por encima del mínimo de noche. Con el cielo del todo gris aplica la reducción elegida (25 % por defecto, hasta 60 %). La gráfica del panel muestra la curva con esa bajada y el editor, la de cielo despejado. Sin datos durante 3 horas, se usa la curva normal. Se elige cómo se mide el cielo:
@@ -29,7 +27,7 @@ App de barra de menús para macOS que ajusta el brillo de un monitor externo por
 - **Brillo por app.** En *Ajustes › Apps* se añade una app y se elige su brillo. Mientras está delante se usa ese brillo, también en modo manual; al cambiar de app vuelve la curva o el brillo que hubiera. Si se mueve con F1/F2 o el panel, el cambio dura hasta salir de la app y no afecta a la curva ni a «Aprender de mis ajustes».
 - **Teclas de brillo** del teclado (F1/F2 en teclados Apple), con un indicador en pantalla. El tamaño de cada paso se elige en *Ajustes › Teclado* (de 1 a 10 %; por defecto 16 pasos). Si se mantiene la tecla, el brillo sigue cambiando. Con Mayúsculas + Opción, los pasos son finos.
 - **Icono** con versión clara y oscura (formato Icon Composer de macOS 26) e icono de la barra con el mismo logo en monocromo.
-- **Panel en la barra de menús** con módulos: brillo, automático, nubes y tu curva de hoy (al pasar el ratón muestra la hora y el brillo exacto). Abajo, el aviso de versión nueva con «Actualizar», los ajustes y salir. Opción de mostrar el % junto al icono.
+- **Panel en la barra de menús** con módulos: brillo, automático, nubes y tu curva de hoy sobre el cielo, igual que en Ajustes (al pasar el ratón muestra la hora y el brillo exacto). Abajo, el aviso de versión nueva con «Actualizar», los ajustes y salir. Opción de mostrar el % junto al icono.
 - **Ventana de ajustes** con barra lateral y ocho secciones: Curva, Días nublados, Apps, Atajos, Teclado, Monitor, General y Acerca de.
 - **Control por URL** para BetterTouchTool, Atajos o Terminal (`open "daylux://…"`):
 
