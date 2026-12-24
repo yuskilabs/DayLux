@@ -72,10 +72,15 @@ struct DayArc: View {
             }
             /// Tramo del arco, afilado en los extremos.
             func band(_ a: Double, _ b: Double) -> Path {
-                let ts = (0...80).map { a + (b - a) * Double($0) / 80 }
-                func half(_ t: Double) -> Double { (3 + 13 * pow(max(0, sin(.pi * t)), 0.8)) / 2 }
+                let ts: [Double] = (0...80).map { a + (b - a) * Double($0) / 80 }
+                func half(_ t: Double) -> Double {
+                    let bulge: Double = pow(max(0, sin(Double.pi * t)), 0.8)
+                    return 1.5 + 6.5 * bulge
+                }
                 var p = Path()
-                p.addLines(ts.map { point($0, half($0)) } + ts.reversed().map { point($0, -half($0)) })
+                let outside: [CGPoint] = ts.map { point($0, half($0)) }
+                let inside: [CGPoint] = ts.reversed().map { point($0, -half($0)) }
+                p.addLines(outside + inside)
                 p.closeSubpath()
                 return p
             }
@@ -97,7 +102,7 @@ struct DayArc: View {
     private func sun(_ context: GraphicsContext, at c: CGPoint, angle: Double) {
         let gold = Color(red: 1, green: 0.69 + 0.08 * gray, blue: 0.35 * gray)
         for i in -2...2 {
-            let a = angle + Double(i) * 0.52
+            let a: Double = angle + Double(i) * 0.52
             var ray = Path()
             ray.move(to: CGPoint(x: c.x + 17 * cos(a), y: c.y + 17 * sin(a)))
             ray.addLine(to: CGPoint(x: c.x + 23 * cos(a), y: c.y + 23 * sin(a)))
@@ -113,10 +118,12 @@ struct DayArc: View {
         let waning = moonPhase > 0.5
         let edge = cos(2 * .pi * (waning ? 1 - moonPhase : moonPhase))       // 1 nueva, 0 cuarto, -1 llena
         let side = waning != southern ? -1.0 : 1.0
-        let angles = (0...40).map { -Double.pi / 2 + .pi * Double($0) / 40 }
+        let angles: [Double] = (0...40).map { Double($0) / 40 * Double.pi - Double.pi / 2 }
         var lit = Path()
-        lit.addLines(angles.map { CGPoint(x: c.x + side * r * cos($0), y: c.y + r * sin($0)) }
-                     + angles.reversed().map { CGPoint(x: c.x + side * edge * r * cos($0), y: c.y + r * sin($0)) })
+        func limb(_ a: Double, _ width: Double) -> CGPoint { CGPoint(x: c.x + side * width * cos(a), y: c.y + r * sin(a)) }
+        let rim: [CGPoint] = angles.map { limb($0, r) }
+        let inner: [CGPoint] = angles.reversed().map { limb($0, edge * r) }
+        lit.addLines(rim + inner)
         lit.closeSubpath()
         outer.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
                    with: .color(Color(red: 0.27, green: 0.31, blue: 0.48)))

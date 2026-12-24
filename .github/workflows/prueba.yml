@@ -13,19 +13,20 @@ jobs:
       - run: |
           set -o pipefail
           D=$PWD/shots; rm -rf "$D"; mkdir -p "$D" tmpsrc
-          (bash build.sh 2>&1 | grep -E "error|warning: |Listo|codesign" ) > "$D/build.txt" || true
+          sed -i '' 's/^swiftc -O .*/swiftc -Onone -parse-as-library \\/; s/arm64-apple/x86_64-apple/' build.sh
+          sed -i '' 's#Sources/\*.swift#tmpsrc/*.swift -Xfrontend -warn-long-expression-type-checking=800#' build.sh
           cp Sources/*.swift prueba/Shot.swift tmpsrc/
           sed -i '' 's/Date()/Fake.now/g' tmpsrc/PanelParts.swift
           sed -i '' 's/Date().timeIntervalSince(engine.dayStart)/Fake.now.timeIntervalSince(engine.dayStart)/' tmpsrc/CurveView.swift
           sed -i '' 's/private(set) var state/var state/' tmpsrc/Updater.swift
           sed -i '' -e 's/let now = Date(), afternoon/let now = Fake.now, afternoon/' -e 's/var s = currentSky?.scene(at: now) ?? SkyScene()/var s = Fake.scene ?? currentSky?.scene(at: now) ?? SkyScene()/' -e 's/sky.temperature(at: Date())/(Fake.scene == nil ? sky.temperature(at: Date()) : Fake.temp)/' tmpsrc/Engine.swift
           sed -i '' '/var skyScene: SkyScene {/{n;s/Date()/Fake.now/;}' tmpsrc/Engine.swift
-          swiftc -parse-as-library -target x86_64-apple-macos13.0 -import-objc-header Sources/Bridging.h \
-            -framework IOKit -framework CoreLocation -framework ServiceManagement -framework SwiftUI -framework AppKit \
-            tmpsrc/*.swift -o build/DayLux.app/Contents/MacOS/DayLux 2>&1 | tee -a "$D/build.txt"
-          codesign --force --sign - build/DayLux.app
+          bash build.sh > "$D/build.txt" 2>&1 & B=$!
+          for i in $(seq 1 200); do kill -0 $B 2>/dev/null || break; sleep 1; done
+          if kill -0 $B 2>/dev/null; then echo "COLGADO" >> "$D/build.txt"; pkill swift-frontend; exit 1; fi
+          wait $B || exit 1
           open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"
-          for i in $(seq 1 2400); do
+          for i in $(seq 1 1500); do
             if [ -f $D/req ]; then read N NAME < $D/req || true; if [ "$N" = 0 ]; then screencapture -x "$D/$NAME.png"; else screencapture -x -o -l "$N" "$D/$NAME.png"; fi; rm -f $D/req; fi
             grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.05
           done
