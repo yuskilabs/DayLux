@@ -17,7 +17,7 @@ struct SkyHeader: View {
         let phase = Moon.phase(at: now)
         let scene = engine.skyScene
         ZStack(alignment: .top) {
-            SkyView(scene: scene).equatable()
+            SkyView(scene: scene, clouds: CloudRequest(scene: scene, progress: progress, now: now)).equatable()
             DayArc(progress: progress, moonPhase: phase, southern: engine.latitude < 0, gray: scene.gray)
                 .frame(width: 282, height: 170)
                 .padding(.top, 26)

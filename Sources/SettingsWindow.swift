@@ -97,7 +97,7 @@ struct SettingsRootView: View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .windowBackgroundColor)
             if curve {      // el cielo pasa por detrás de la barra lateral
-                SkyView(scene: engine.skyScene, weather: false).equatable().frame(height: CurveSky.height)
+                SkyView(scene: engine.skyScene).equatable().frame(height: CurveSky.height)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if curve {
