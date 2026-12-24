@@ -1,7 +1,0 @@
-GPU: Apple Paravirtual device
-pocas ok 1354 ms; CPU 286 ms
-claros ok 41 ms; CPU 1 ms
-medias ok 46 ms; CPU 1 ms
-altas ok 2 ms; CPU 1 ms
-cubierto ok 45 ms; CPU 1 ms
-todas ok 85 ms; CPU 1 ms

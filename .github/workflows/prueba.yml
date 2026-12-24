@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          D=$PWD/shots/${{ matrix.os }}; mkdir -p "$D" b
+          D=$PWD/shots/${{ matrix.os }}; rm -rf "$D"; mkdir -p "$D" b
           { swiftc -O -parse-as-library Sources/Clouds.swift Sources/SkyView.swift Sources/DayArc.swift Sources/Solar.swift prueba/bench/Bench.swift -o b/bench && b/bench "$D"; } 2>&1 | tee "$D/bench.txt"
       - run: |
           set -o pipefail
