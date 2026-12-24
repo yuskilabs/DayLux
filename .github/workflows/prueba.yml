@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix: { os: [macos-26-intel] }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -19,7 +19,7 @@ jobs:
       - run: |
           set -o pipefail
           D=$PWD/shots/${{ matrix.os }}; mkdir -p "$D" tmpsrc
-          sed -i '' 's/^swiftc -O .*/swiftc -Onone -parse-as-library \\/; s/arm64-apple/'$(uname -m)'-apple/' build.sh
+          sed -i '' 's/^swiftc -O .*/swiftc -O -parse-as-library \\/; s/arm64-apple/'$(uname -m)'-apple/' build.sh
           sed -i '' 's#Sources/\*.swift#tmpsrc/*.swift -Xfrontend -warn-long-expression-type-checking=800#' build.sh
           cp Sources/*.swift prueba/Shot.swift tmpsrc/
           sed -i '' 's/Date()/Fake.now/g' tmpsrc/PanelParts.swift
@@ -29,7 +29,7 @@ jobs:
           sed -i '' -e 's/let now = Date(), afternoon/let now = Fake.now, afternoon/' -e 's/var s = currentSky?.scene(at: now) ?? SkyScene()/var s = Fake.scene ?? currentSky?.scene(at: now) ?? SkyScene()/' -e 's/sky.temperature(at: Date())/(Fake.scene == nil ? sky.temperature(at: Date()) : Fake.temp)/' tmpsrc/Engine.swift
           sed -i '' '/var skyScene: SkyScene {/{n;s/Date()/Fake.now/;}' tmpsrc/Engine.swift
           bash build.sh > "$D/build.txt" 2>&1 & B=$!
-          for i in $(seq 1 200); do kill -0 $B 2>/dev/null || break; sleep 1; done
+          for i in $(seq 1 420); do kill -0 $B 2>/dev/null || break; sleep 1; done
           if kill -0 $B 2>/dev/null; then echo "COLGADO" >> "$D/build.txt"; pkill swift-frontend; exit 1; fi
           wait $B || exit 1
           open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"

@@ -10,7 +10,7 @@ extension AppDelegate {
     static func out(_ s: String) { log += s + "\n"; try? log.write(toFile: dir + "/log.txt", atomically: true, encoding: .utf8) }
     static func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
     static func shot(_ w: Int, _ name: String) async {
-        await wait(1.0)
+        await wait(0.5)
         try? "\(w) \(name)\n".write(toFile: dir + "/req", atomically: true, encoding: .utf8)
         for _ in 0..<120 where FileManager.default.fileExists(atPath: dir + "/req") { await wait(0.05) }
     }
