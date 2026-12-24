@@ -71,10 +71,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Recoge los cambios de brillo hechos con los botones del monitor.
     @Published var followMonitor = true     { didSet { save(followMonitor, "followMonitor") } }
     @Published var showPercent = false      { didSet { save(showPercent, "showPercent") } }
+    /// Muestra los tres atajos en el panel.
+    @Published var showPresets = false      { didSet { save(showPresets, "showPresets") } }
     /// Borra el ajuste manual sobre la curva al amanecer de cada día.
     @Published var resetOffsetDaily = false { didSet { save(resetOffsetDaily, "resetOffsetDaily"); if resetOffsetDaily && !loading { markResetDone() } } }
     /// Baja la curva cuando está nublado (datos de Open-Meteo).
-    @Published var cloudEnabled = false     { didSet { save(cloudEnabled, "cloudEnabled"); if !loading { cloudEnabled ? fetchClouds() : settingsChanged() } } }
+    @Published var cloudEnabled = false     { didSet { save(cloudEnabled, "cloudEnabled"); if !loading { settingsChanged(); if cloudEnabled { fetchClouds(onlyIfStale: true) } } } }
     /// Reducción (en %) del brillo por encima del mínimo con el cielo totalmente cubierto.
     @Published var cloudStrength = 25.0     { didSet { save(cloudStrength, "cloudStrength"); settingsChanged() } }
     /// Con qué datos se decide lo gris que está el cielo.
@@ -209,6 +211,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         followMonitor = b("followMonitor") ?? followMonitor
         learnFromAdjustments = b("learn") ?? learnFromAdjustments
         showPercent = b("showPercent") ?? showPercent
+        showPresets = b("showPresets") ?? showPresets
         if let data = defaults.data(forKey: "appRules"), let r = try? JSONDecoder().decode([AppRule].self, from: data) {
             appRules = r
         }
@@ -270,9 +273,20 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     // MARK: Nubosidad
-    /// Lo gris que está ahora el cielo (0-1), para dibujarlo. Sin datos o sin la opción de nubes, despejado.
-    var skyDullness: Double {
-        cloudEnabled ? currentSky?.dullness(at: Date(), method: skyMethod) ?? 0 : 0
+    /// El momento del día y el tiempo que hace: «Mañana · nubes altas · 14°».
+    var skyText: String {
+        guard let sky = currentSky else { return dayPeriod }
+        let degrees = sky.temperature(at: Date()).map { [String(format: "%.0f°", $0.rounded() + 0)] } ?? []
+        return ([dayPeriod, skyScene.summary] + degrees).joined(separator: " · ")
+    }
+
+    /// El cielo de ahora, para dibujarlo. Sin datos, despejado.
+    var skyScene: SkyScene {
+        let now = Date()
+        var s = currentSky?.scene(at: now) ?? SkyScene()
+        s.elevation = (elevation * 5).rounded() / 5     // así no se vuelve a dibujar por cambios que no se ven
+        s.afternoon = isAfternoon(now)
+        return s
     }
 
     /// Fracción (0-1) en que se reduce el brillo por encima del mínimo por las nubes.
@@ -301,6 +315,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             let time: [Double]
             let cloud_cover: [Double?]
             let cloud_cover_low, cloud_cover_mid, cloud_cover_high, shortwave_radiation: [Double?]?
+            let weather_code, precipitation, snowfall, temperature_2m: [Double?]?
         }
         let hourly: Hourly
 
@@ -311,16 +326,18 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                 guard let total = at(hourly.cloud_cover, i) else { return nil }
                 return SkyHour(date: Date(timeIntervalSince1970: hourly.time[i]), total: total,
                                low: at(hourly.cloud_cover_low, i) ?? total, mid: at(hourly.cloud_cover_mid, i) ?? 0,
-                               high: at(hourly.cloud_cover_high, i) ?? 0, radiation: at(hourly.shortwave_radiation, i))
+                               high: at(hourly.cloud_cover_high, i) ?? 0, radiation: at(hourly.shortwave_radiation, i),
+                               code: Int(at(hourly.weather_code, i) ?? 0), rain: at(hourly.precipitation, i) ?? 0, snow: at(hourly.snowfall, i) ?? 0,
+                               temperature: at(hourly.temperature_2m, i))
             }
         }
     }
 
-    /// Descarga las nubes y la radiación solar por horas de Open-Meteo (gratis, sin clave). Cada 30 minutos.
+    /// Descarga las nubes, la lluvia y la radiación solar por horas de Open-Meteo (gratis, sin clave). Cada 30 minutos.
+    /// Sirve para dibujar el cielo del panel y, si está activado, para bajar el brillo con el cielo gris.
     func fetchClouds(onlyIfStale: Bool = false) {
-        guard cloudEnabled else { return }
         if onlyIfStale, let f = cloudFetched, Date().timeIntervalSince(f) < 20 * 60 { return }
-        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,shortwave_radiation&past_days=1&forecast_days=2&timeformat=unixtime&timezone=GMT",
+        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,shortwave_radiation,weather_code,precipitation,snowfall,temperature_2m&past_days=1&forecast_days=2&timeformat=unixtime&timezone=GMT",
                        latitude, longitude)
         guard let url = URL(string: s) else { return }
         if cloudFetched == nil { cloudStatus = "Consultando la nubosidad…" }
@@ -355,7 +372,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
                                  drop(skyMethod), f.string(from: cloudFetched ?? now))
             skyComparison = "Ahora bajaría: combinado \(drop(.combined)), radiación \(drop(.radiation)), capas \(drop(.layers)), nubosidad total \(drop(.total))."
         } else {
-            cloudStatus = "Sin datos del cielo"
+            if cloudFetched != nil { cloudStatus = "Sin datos del cielo" }
             skyComparison = ""
         }
     }
@@ -393,12 +410,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             noonIndex = day.noon.map { min(719, max(1, Int(($0.timeIntervalSince(start) / Self.sampleStep).rounded()))) } ?? 360
         }
         elevation = Solar.elevation(at: now, latitude: latitude, longitude: longitude)
-        if cloudEnabled { updateCloudStatus() }
+        updateCloudStatus()
     }
 
     private func settingsChanged() {
         guard !loading else { return }
-        if cloudEnabled { updateCloudStatus() }
+        updateCloudStatus()
         apply(force: true)
     }
 
@@ -779,7 +796,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             autoMode: autoMode, smoothTransitions: smoothTransitions, ddcMax: ddcMax,
             useSystemLocation: useSystemLocation, latitude: latitude, longitude: longitude,
             keysEnabled: keysEnabled, plainFKeys: plainFKeys, keyStep: keyStep,
-            learnFromAdjustments: learnFromAdjustments, showPercent: showPercent,
+            learnFromAdjustments: learnFromAdjustments, showPercent: showPercent, showPresets: showPresets,
             resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength, skyMethod: skyMethod.rawValue,
             appRules: appRules, presetReturn: presetReturn, followMonitor: followMonitor,
             powerOffEnabled: powerOffEnabled, powerOffBrightness: powerOffBrightness,
@@ -830,6 +847,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.keyStep { keyStep = v }
         if let v = b.learnFromAdjustments { learnFromAdjustments = v }
         if let v = b.showPercent { showPercent = v }
+        if let v = b.showPresets { showPresets = v }
         if let v = b.resetOffsetDaily { resetOffsetDaily = v }
         if let v = b.appRules { appRules = v }
         if let v = b.presetReturn { presetReturn = v }
@@ -986,6 +1004,7 @@ struct SettingsBackup: Codable {
     var keyStep: Double?
     var learnFromAdjustments: Bool?
     var showPercent: Bool?
+    var showPresets: Bool?
     var resetOffsetDaily: Bool?
     var cloudEnabled: Bool?
     var cloudStrength: Double?

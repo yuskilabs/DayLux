@@ -65,7 +65,7 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             SkyHeader()
-            controls.padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 12)
+            modules.padding(14)
             Divider()
             HStack(spacing: 2) {
                 Banner().frame(height: 24).help(engine.status)
@@ -76,7 +76,7 @@ struct PanelView: View {
                     .help("Salir de DayLux").accessibilityLabel("Salir de DayLux")
             }
             .buttonStyle(IconButtonStyle())
-            .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 9)
+            .padding(.leading, 16).padding(.trailing, 11).padding(.vertical, 9)
         }
         .frame(width: 340)
         .onAppear {
@@ -85,8 +85,8 @@ struct PanelView: View {
         }
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 13) {
+    private var modules: some View {
+        VStack(spacing: 9) {
             if let warning = engine.ddcWarning {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -95,73 +95,91 @@ struct PanelView: View {
                     Spacer(minLength: 0)
                     Button("Reintentar") { engine.rediscover() }.controlSize(.small)
                 }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.12)))
+                .padding(11)
+                .module(tint: .orange, opacity: 0.14)
             } else if !engine.connected {
                 HStack(spacing: 6) {
                     Circle().fill(Color.red).frame(width: 7, height: 7)
                     Text(engine.status).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
                 }
-            }
-            updateNotice
-
-            HStack {
-                Image(systemName: "sun.min")
-                Slider(value: Binding(get: { engine.brightness },
-                                      set: { engine.userSetBrightness($0) }),
-                       in: 0...100)
-                    .tint(.daylux)
-                Image(systemName: "sun.max")
-            }
-            .foregroundStyle(.secondary)
-
-            HStack {
-                Text("Automático según el sol").fontWeight(.medium)
-                Spacer()
-                Toggle("Automático según el sol", isOn: $engine.autoMode).labelsHidden().toggleStyle(.switch).tint(.daylux)
+                .padding(.horizontal, 4)
             }
 
-            if let date = engine.returnDate {
-                HStack {
-                    Text("Vuelve a la curva \(returnText(date))").font(.caption)
-                    Spacer()
-                    Button("No volver") { engine.cancelReturn() }.controlSize(.small)
-                        .help("Sigue en manual hasta que actives el automático")
-                }
+            BrightnessSlider(value: Binding(get: { engine.brightness }, set: { engine.userSetBrightness($0) }))
+                .padding(9)
+                .module(radius: 22)
+
+            HStack(spacing: 9) {
+                ToggleTile(title: "Automático", detail: engine.autoMode ? "Según el sol" : "En manual",
+                           icon: "sun.max.fill", color: .daylux, isOn: $engine.autoMode)
+                ToggleTile(title: "Nubes", detail: cloudDetail, icon: "cloud.fill",
+                           color: Color(red: 0.29, green: 0.56, blue: 0.85), isOn: $engine.cloudEnabled)
+                    .help("Baja el brillo cuando el cielo está gris")
             }
 
-            if let rule = engine.activeRule {
-                HStack(spacing: 6) {
-                    AppIcon(bundleID: rule.bundleID, size: 16)
-                    Text(String(format: "Brillo de %@: %.0f %%", rule.name, rule.value)).font(.caption)
-                }
-                .help("Al cambiar de app vuelve el brillo de antes")
-            } else if engine.autoMode && abs(engine.manualOffset) >= 1 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: "Ajuste manual sobre la curva: %+.0f", engine.manualOffset))
-                        .font(.caption)
-                    HStack {
-                        Button("Añadir este brillo a la curva") { engine.addCurrentToCurve() }
-                        Spacer()
-                        Button("Quitar") { engine.resetOffset() }
-                    }
-                    .controlSize(.small)
-                }
-            }
+            brightnessNote
 
-            HStack(spacing: 8) {
-                ForEach(Array(engine.presets.enumerated()), id: \.element.id) { i, p in
-                    Button { engine.applyPreset(i) } label: {
-                        VStack(spacing: 1) {
-                            Text(p.name.isEmpty ? "Atajo \(i + 1)" : p.name).fontWeight(.medium).lineLimit(1)
-                            Text("\(Int(p.value)) %").font(.caption).foregroundStyle(.secondary)
+            if engine.showPresets {
+                HStack(spacing: 9) {
+                    ForEach(Array(engine.presets.enumerated()), id: \.element.id) { i, p in
+                        Button { engine.applyPreset(i) } label: {
+                            VStack(spacing: 0) {
+                                Text("\(Int(p.value)) %").font(.kanit(17))
+                                Text(p.name.isEmpty ? "Atajo \(i + 1)" : p.name).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 7)
+                            .frame(maxWidth: .infinity)
                         }
-                        .padding(.horizontal, 6).padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
                     }
                 }
+                .buttonStyle(ModuleButtonStyle())
             }
-            .buttonStyle(SoftButtonStyle())
+
+            CurveModule()
+            updateNotice
+        }
+    }
+
+    private var cloudDetail: String {
+        guard engine.cloudEnabled else { return "Sin aplicar" }
+        return engine.cloudCover.map { String(format: "%.0f %% ahora", $0) } ?? "Sin datos"
+    }
+
+    /// Por qué el brillo no es el de la curva: atajo, app con brillo propio o ajuste manual.
+    @ViewBuilder private var brightnessNote: some View {
+        if let date = engine.returnDate {
+            HStack {
+                Text("Vuelve a la curva \(returnText(date))").font(.caption)
+                Spacer()
+                Button("No volver") { engine.cancelReturn() }.controlSize(.small)
+                    .help("Sigue en manual hasta que actives el automático")
+            }
+            .padding(.horizontal, 13).padding(.vertical, 9)
+            .module()
+        }
+        if let rule = engine.activeRule {
+            HStack(spacing: 6) {
+                AppIcon(bundleID: rule.bundleID, size: 16)
+                Text(String(format: "Brillo de %@: %.0f %%", rule.name, rule.value)).font(.caption)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 13).padding(.vertical, 9)
+            .module()
+            .help("Al cambiar de app vuelve el brillo de antes")
+        } else if engine.autoMode && abs(engine.manualOffset) >= 1 {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(format: "Ajuste manual sobre la curva: %+.0f", engine.manualOffset))
+                    .font(.caption)
+                HStack {
+                    Button("Añadir este brillo a la curva") { engine.addCurrentToCurve() }
+                    Spacer()
+                    Button("Quitar") { engine.resetOffset() }
+                }
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 13).padding(.vertical, 9)
+            .module()
         }
     }
 
@@ -175,7 +193,7 @@ struct PanelView: View {
         switch updater.state {
         case .available(let version):
             notice("arrow.down.circle.fill", "DayLux \(version) disponible") {
-                Button("Actualizar") { updater.install() }
+                Button("Actualizar") { updater.install() }.buttonStyle(AccentButtonStyle())
             }
         case .installing:
             notice("arrow.down.circle.fill", "Actualizando… DayLux se reiniciará sola") {
@@ -191,15 +209,14 @@ struct PanelView: View {
 
     private func notice<Control: View>(_ icon: String, _ text: String, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: icon).foregroundStyle(.secondary)
-            Text(text).font(.caption).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).font(.system(size: 15)).foregroundStyle(.secondary)
+            Text(text).font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             control().controlSize(.small)
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.065)))
+        .padding(.leading, 13).padding(.trailing, 9).padding(.vertical, 9)
+        .module()
     }
-
 }
 
 // MARK: - Banner (versión clara u oscura según el modo del sistema)

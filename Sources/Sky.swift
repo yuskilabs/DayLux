@@ -30,6 +30,11 @@ struct SkyHour {
     var date: Date
     var total, low, mid, high: Double
     var radiation: Double?
+    /// Código de tiempo de la OMM en ese instante, y lluvia (mm) y nieve (cm) de la hora anterior.
+    var code = 0
+    var rain = 0.0, snow = 0.0
+    /// Temperatura en °C.
+    var temperature: Double?
 }
 
 /// Previsión del cielo por horas. Calcula lo gris que está: 0 = despejado, 1 = cubierto y oscuro.
@@ -67,6 +72,27 @@ struct SkyForecast {
         let k = date.timeIntervalSince(a.date) / b.date.timeIntervalSince(a.date)
         func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * k }
         return SkyHour(date: date, total: mix(a.total, b.total), low: mix(a.low, b.low), mid: mix(a.mid, b.mid), high: mix(a.high, b.high))
+    }
+
+    /// Temperatura interpolada entre horas.
+    func temperature(at date: Date) -> Double? {
+        guard let j = hours.firstIndex(where: { $0.date > date }), let b = hours[j].temperature else { return nil }
+        guard j > 0, let a = hours[j - 1].temperature else { return b }
+        return a + (b - a) * date.timeIntervalSince(hours[j - 1].date) / hours[j].date.timeIntervalSince(hours[j - 1].date)
+    }
+
+    /// Tiempo que hace, para dibujar el cielo (la altura del sol la pone Engine).
+    func scene(at date: Date) -> SkyScene? {
+        guard let c = clouds(at: date), let next = hours.firstIndex(where: { $0.date > date }) else { return nil }
+        let after = hours[next], before = hours[max(0, next - 1)]
+        let nearest = date.timeIntervalSince(before.date) < after.date.timeIntervalSince(date) ? before : after
+        var s = SkyScene(low: c.low, mid: c.mid, high: c.high)
+        // Lo caído en la hora en curso es el dato de la hora siguiente.
+        if after.snow > 0 { s.snow = after.snow } else if after.rain >= 0.1 { s.rain = after.rain }
+        s.fog = nearest.code == 45 || nearest.code == 48
+        s.storm = nearest.code >= 95
+        if s.storm { s.low = max(s.low, 85); s.rain = max(s.rain, 1) }
+        return s
     }
 
     /// Fracción de la luz de un día despejado que llega ahora (nil si no se puede saber).
