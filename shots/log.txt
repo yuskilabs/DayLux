@@ -1,3 +1,1 @@
-NSStatusBarWindow 4294967296 (1686.0, 1050.0, 38.0, 30.0)
-boton=Optional(<NSStatusBarButton: 0x7ff12d0134a0>)
-panel (1384.0, 656.0, 340.0, 392.0) opaco=false
+Open-Meteo real: Nubes ahora: 0 % · luz 98 % · brillo 0 % · Open-Meteo, 16:10 | Tarde · despejado · 16° | SkyScene(elevation: 17.2, afternoon: true, low: 0.0, mid: 0.0, high: 0.0, rain: 0.0, snow: 0.0, fog: false, storm: false)
