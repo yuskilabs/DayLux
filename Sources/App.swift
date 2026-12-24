@@ -21,6 +21,7 @@ struct DayLuxApp: App {
             }
             exit(0)
         }
+        CloudRenderer.shared.warmUp()
     }
 
     var body: some Scene {

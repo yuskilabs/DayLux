@@ -34,7 +34,8 @@ struct CloudRequest: Hashable {
 
 /// Nubes con volumen, calculadas por la tarjeta gráfica: la luz del sol atraviesa cada nube y deja sus sombras.
 /// El resultado es una imagen fija y transparente que se pone sobre el color del cielo.
-final class CloudRenderer {
+/// Todo el estado se usa solo dentro de su cola.
+final class CloudRenderer: @unchecked Sendable {
     static let shared = CloudRenderer()
 
     static let size = (width: 680, height: 428)      // la cabecera del panel, a doble resolución
@@ -53,14 +54,22 @@ final class CloudRenderer {
         }
     }
 
+    /// Prepara la tarjeta gráfica (cosa de un segundo) para que las nubes salgan ya al abrir el panel.
+    func warmUp() {
+        queue.async { self.start() }
+    }
+
+    private func start() {
+        guard gpu == nil, !failed else { return }
+        do { gpu = try Self.prepare() } catch {
+            failed = true
+            Log.write("Nubes: no se pueden dibujar (\(error.localizedDescription))")
+        }
+    }
+
     private func render(_ request: CloudRequest) -> CGImage? {
         if let last, last.request == request { return last.image }
-        if gpu == nil, !failed {
-            do { gpu = try Self.prepare() } catch {
-                failed = true
-                Log.write("Nubes: no se pueden dibujar (\(error.localizedDescription))")
-            }
-        }
+        start()
         guard let gpu, let buffer = gpu.commands.makeCommandBuffer(), let encoder = buffer.makeComputeCommandEncoder() else { return nil }
         var values = Self.values(request)
         encoder.setComputePipelineState(gpu.pipeline)

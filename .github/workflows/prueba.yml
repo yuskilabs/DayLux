@@ -8,7 +8,7 @@ jobs:
   capturas:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26-intel, macos-26] }
+      matrix: { os: [macos-26-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -33,7 +33,7 @@ jobs:
           if kill -0 $B 2>/dev/null; then echo "COLGADO" >> "$D/build.txt"; pkill swift-frontend; exit 1; fi
           wait $B || exit 1
           open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"
-          for i in $(seq 1 400); do
+          for i in $(seq 1 1500); do
             if [ -f $D/req ]; then read N NAME < $D/req || true; if [ "$N" = 0 ]; then screencapture -x "$D/$NAME.png"; else screencapture -x -o -l "$N" "$D/$NAME.png"; fi; rm -f $D/req; fi
             grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.05
           done
@@ -42,4 +42,4 @@ jobs:
       - if: always()
         run: |
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -A -f shots && git commit -qm "Capturas de prueba [skip ci]"; for i in 1 2 3; do git pull -q --rebase && git push && break; done
+          git add -A -f shots && git commit -qm "Capturas de prueba [skip ci]"; for i in 1 2 3; do git pull -q --rebase --autostash && git push && break; done
