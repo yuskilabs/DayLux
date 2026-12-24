@@ -45,7 +45,7 @@ extension AppDelegate {
                         ("07-cubierto", 12.5, SkyScene(low: 100), 12), ("08-llovizna", 10.5, SkyScene(low: 85, rain: 0.4), 11), ("09-lluvia", 15, SkyScene(low: 100, mid: 90, rain: 4.5), 10),
                         ("10-tormenta", 16, SkyScene(low: 95, rain: 5, storm: true), 13), ("11-niebla", 9.2, SkyScene(low: 100, fog: true), 6), ("12-nieve", 12, SkyScene(low: 100, snow: 1), 0),
                         ("13-atardecer", 17.9, SkyScene(low: 40, high: 30), 14), ("14-atardecer-medias", 18.0, SkyScene(mid: 60, high: 40), 14), ("15-crepusculo", 18.5, SkyScene(high: 40), 12)]
-                    for (name, h, s, t) in list { at(h, s, t); await shot(n, name) }
+                    for (name, h, s, t) in list where ["01", "06", "14", "09"].contains(String(name.prefix(2))) { at(h, s, t); await shot(n, name) }
                     e.showPresets = true; Updater.shared.state = .available("2.9.0"); at(9.5, SkyScene(low: 30), 11); await shot(n, "20-atajos-actualizar")
                     e.autoMode = false; e.applyPreset(1); at(9.5, SkyScene(low: 30), 11); e.ddcWarning = "El monitor no responde por DDC/CI."; await shot(n, "21-manual-aviso")
                     e.showPresets = false; Updater.shared.state = .idle; e.autoMode = true; e.manualOffset = 8; at(9.5); await shot(n, "22-ajuste"); e.manualOffset = 0
@@ -61,7 +61,7 @@ extension AppDelegate {
                 }
                 button?.performClick(nil); await wait(0.5)
             } else { out("sin panel") }
-            for s in m == "claro" ? SettingsSection.allCases : [.curve, .clouds, .presets] {
+            for s in m == "claro" ? [SettingsSection.curve, .about] : [.curve, .clouds, .presets] {
                 SettingsWindow.shared.navigation.section = s; SettingsWindow.shared.show(); at(m == "claro" ? 14.2 : 22.6, SkyScene(low: 20))
                 await shot(SettingsWindow.shared.window!.windowNumber, "aj-\(m)-\(s)")
             }
