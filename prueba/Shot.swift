@@ -61,7 +61,7 @@ extension AppDelegate {
                 }
                 button?.performClick(nil); await wait(0.5)
             } else { out("sin panel") }
-            for s in m == "claro" ? [SettingsSection.curve, .about] : [.curve, .clouds, .presets] {
+            for s in m == "claro" ? [SettingsSection.curve] : [.curve, .clouds, .presets, .about] {
                 SettingsWindow.shared.navigation.section = s; SettingsWindow.shared.show(); at(m == "claro" ? 14.2 : 22.6, SkyScene(low: 20))
                 await shot(SettingsWindow.shared.window!.windowNumber, "aj-\(m)-\(s)")
             }

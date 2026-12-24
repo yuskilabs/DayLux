@@ -26,11 +26,12 @@ jobs:
           if kill -0 $B 2>/dev/null; then echo "COLGADO" >> "$D/build.txt"; pkill swift-frontend; exit 1; fi
           wait $B || exit 1
           open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"
-          for i in $(seq 1 1500); do
+          for i in $(seq 1 700); do
             if [ -f $D/req ]; then read N NAME < $D/req || true; if [ "$N" = 0 ]; then screencapture -x "$D/$NAME.png"; else screencapture -x -o -l "$N" "$D/$NAME.png"; fi; rm -f $D/req; fi
             grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.05
           done
           cat $D/log.txt
+          grep -q "^fin" $D/log.txt || { pgrep -x DayLux && sample DayLux 2 -file "$D/sample.txt"; sleep 8; cp ~/Library/Logs/DiagnosticReports/DayLux* "$D/" 2>/dev/null || true; screencapture -x "$D/zz-pantalla.png"; }
       - if: always()
         run: |
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
