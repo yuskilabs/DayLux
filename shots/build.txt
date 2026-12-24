@@ -1,3 +1,10 @@
+tmpsrc/CurveView.swift:237:9: warning: expression took 967ms to type-check (limit: 800ms)
+235 | 
+236 |     private func hit(_ loc: CGPoint, w: CGFloat, h: CGFloat) -> Marker? {
+237 |         markers()
+    |         `- warning: expression took 967ms to type-check (limit: 800ms)
+238 |             .map { m in (m, hypot(w * m.x - loc.x, (h - h * shown(m.value) / 100) - loc.y)) }
+239 |             .filter { $0.1 < 11 }
 /* com.apple.actool.compilation-results */
 /Users/runner/work/DayLux/DayLux/build/DayLux.app/Contents/Resources/AppIcon.icns
 /Users/runner/work/DayLux/DayLux/build/DayLux.app/Contents/Resources/Assets.car
