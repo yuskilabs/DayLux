@@ -150,11 +150,14 @@ struct ToggleTile: View {
 
 /// Horas bajo la gráfica, cada una en su sitio.
 struct HourScale: View {
+    @EnvironmentObject var engine: Engine
+
     var body: some View {
+        let window = DayWindow(engine)
         GeometryReader { g in
-            ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
+            ForEach(window.hours, id: \.self) { hour in
                 Text("\(hour) h").fixedSize()
-                    .position(x: min(max(g.size.width * CGFloat(hour) / 24, 22), g.size.width - 24), y: 7)
+                    .position(x: g.size.width * window.place(Double(hour) / 24), y: 7)
             }
         }
         .frame(height: 14)
@@ -162,29 +165,35 @@ struct HourScale: View {
     }
 }
 
-/// La curva de hoy. Al pasar el ratón muestra la hora y el brillo exacto.
+/// La curva de hoy sobre el cielo, igual que en Ajustes. Al pasar el ratón muestra la hora y el brillo exacto.
 struct CurveModule: View {
     @EnvironmentObject var engine: Engine
     @State private var reading: String?
 
     var body: some View {
-        VStack(spacing: 4) {
+        ZStack(alignment: .top) {
+            SkyView(scene: engine.skyScene).equatable()
+            DayCurveView(editable: false, bleed: 26) { reading = $0 }
+                .padding(.top, 32).padding(.bottom, 26)
             HStack {
-                Text("Tu curva").fontWeight(.semibold)
+                Text("Tu curva")
                 Spacer()
-                Text(reading ?? String(format: "%.0f–%.0f %%", engine.curve.night, engine.curve.noon))
-                    .fontWeight(reading == nil ? .regular : .semibold)
-                    .foregroundStyle(reading == nil ? .secondary : .primary)
-                    .monospacedDigit()
+                Text(reading ?? String(format: "%.0f–%.0f %%", engine.curve.night, engine.curve.noon)).monospacedDigit()
             }
-            .font(.system(size: 12))
-            .padding(.horizontal, 13)
-            DayCurveView(editable: false) { reading = $0 }
-                .frame(height: 58)
-            HourScale().font(.system(size: 10.5)).foregroundStyle(.secondary)
+            .font(.system(size: 12, weight: .semibold))
+            .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+            .padding(.horizontal, 13).padding(.top, 10)
+            .allowsHitTesting(false)
         }
-        .padding(.top, 10).padding(.bottom, 7)
-        .module()
+        .overlay(alignment: .bottom) {
+            HourScale()
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+                .padding(.bottom, 6)
+                .allowsHitTesting(false)
+        }
+        .foregroundStyle(.white)
+        .frame(height: 176)
         .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
     }
 }

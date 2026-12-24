@@ -6,7 +6,32 @@ enum CurveHandle: Equatable {
     case night, noon, morning(UUID), afternoon(UUID)
 }
 
-/// Gráfica del día por horas: en naranja en el panel y en blanco, sobre el cielo, en el editor. En el editor, los puntos se pueden añadir, arrastrar y borrar.
+/// Horas que enseña la gráfica, en fracciones del día: desde una hora antes de que cambie el brillo hasta una hora después.
+/// El resto es de noche y siempre igual.
+struct DayWindow {
+    var start = 0.0, end = 1.0
+
+    init(_ engine: Engine) {
+        let s = engine.daySamples, noon = engine.noonIndex
+        guard s.count > 2, noon < s.count,
+              let first = s[...noon].firstIndex(where: { $0 > engine.darkElevation }),
+              let last = s[noon...].lastIndex(where: { $0 > engine.darkElevation }) else { return }
+        let n = Double(s.count - 1)
+        start = max(0, Double(first) / n - 1.0 / 24)
+        end = min(1, Double(last) / n + 1.0 / 24)
+    }
+
+    /// Sitio de un momento en la gráfica: 0 a la izquierda, 1 a la derecha.
+    func place(_ day: Double) -> Double { (day - start) / (end - start) }
+    func day(at place: Double) -> Double { start + place * (end - start) }
+
+    /// Horas pares que caben sin tocar los bordes.
+    var hours: [Int] {
+        stride(from: 0, through: 24, by: 2).filter { (0.04...0.96).contains(place(Double($0) / 24)) }
+    }
+}
+
+/// Gráfica del día por horas, en blanco sobre el cielo. En el editor, los puntos se pueden añadir, arrastrar y borrar.
 struct DayCurveView: View {
     @EnvironmentObject var engine: Engine
     var editable: Bool
@@ -35,18 +60,17 @@ struct DayCurveView: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             let n = engine.daySamples.count
+            let window = DayWindow(engine)
             ZStack(alignment: .topLeading) {
-                if editable {
-                    ForEach([6, 12, 18], id: \.self) { hour in
-                        Rectangle().fill(Color.white.opacity(0.13))
-                            .frame(width: 1, height: h + bleed)
-                            .offset(x: w * Double(hour) / 24)
-                    }
-                    ForEach([25, 50, 75, 100], id: \.self) { v in
-                        Rectangle().fill(Color.white.opacity(0.13))
-                            .frame(width: w, height: 1)
-                            .offset(y: h - h * Double(v) / 100)
-                    }
+                ForEach(window.hours, id: \.self) { hour in
+                    Rectangle().fill(Color.white.opacity(0.13))
+                        .frame(width: 1, height: h + bleed)
+                        .offset(x: w * window.place(Double(hour) / 24))
+                }
+                ForEach([25, 50, 75, 100], id: \.self) { v in
+                    Rectangle().fill(Color.white.opacity(0.13))
+                        .frame(width: w, height: 1)
+                        .offset(y: h - h * Double(v) / 100)
                 }
                 let line = curvePath(w: w, h: h)
                 Path { p in
@@ -56,28 +80,19 @@ struct DayCurveView: View {
                     p.addLine(to: CGPoint(x: 0, y: h + bleed))
                     p.closeSubpath()
                 }
-                .fill(editable ? AnyShapeStyle(Color(red: 0.02, green: 0.07, blue: 0.18).opacity(0.34)) : AnyShapeStyle(Self.glow))
-                line.stroke(editable ? AnyShapeStyle(Color.white.opacity(0.9)) : AnyShapeStyle(Self.gradient),
-                            style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                .fill(Color(red: 0.02, green: 0.07, blue: 0.18).opacity(0.34))
+                line.stroke(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
 
                 if n > 1 {
-                    let x = w * nowFraction()
-                    let y = h - h * value(at: index(forX: x, width: w)) / 100
-                    if editable {
-                        sun(20).position(x: x, y: y)
-                    } else {
-                        Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: h)) }
-                            .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                        Circle().fill(Color(red: 1, green: 0.69, blue: 0.12))
-                            .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-                            .frame(width: 13, height: 13)
-                            .position(x: x, y: y)
-                    }
+                    // De noche, fuera de la gráfica, se queda en el borde.
+                    let now = nowFraction(), size: CGFloat = editable ? 20 : 17
+                    let x = min(w - size * 0.7, max(size * 0.7, w * window.place(now)))
+                    sun(size).position(x: x, y: h - h * value(at: index(forDay: now)) / 100)
                 }
-                if editable {
-                    ForEach(markers()) { m in
-                        dot.position(x: w * m.x, y: h - h * shown(m.value) / 100)
-                    }
+                ForEach(markers()) { m in
+                    // En el panel los puntos van sobre la línea, que baja con las nubes.
+                    let v = editable ? shown(m.value) : value(at: index(forDay: m.x))
+                    dot.position(x: w * window.place(m.x), y: h - h * v / 100)
                 }
 
                 if let hx = hoverX, n > 1 {
@@ -91,12 +106,12 @@ struct DayCurveView: View {
                             .position(x: min(max(hx, 60), w - 60), y: 12)
                             .allowsHitTesting(false)
                     }
-                    Rectangle().fill((editable ? Color.white : .primary).opacity(0.35))
+                    Rectangle().fill(Color.white.opacity(0.35))
                         .frame(width: 1, height: h)
                         .offset(x: hx)
                         .allowsHitTesting(false)
                     if !editable {
-                        Circle().fill(Color.primary).frame(width: 7, height: 7)
+                        Circle().fill(Color.white).frame(width: 7, height: 7)
                             .position(x: hx, y: h - h * value(at: i) / 100)
                             .allowsHitTesting(false)
                     }
@@ -127,8 +142,8 @@ struct DayCurveView: View {
 
     private var dot: some View {
         Circle().fill(Color.white)
-            .overlay(Circle().strokeBorder(Color(red: 0.10, green: 0.33, blue: 0.65), lineWidth: 2))
-            .frame(width: 13, height: 13)
+            .overlay(Circle().strokeBorder(Color(red: 0.10, green: 0.33, blue: 0.65), lineWidth: editable ? 2 : 1.5))
+            .frame(width: editable ? 13 : 9, height: editable ? 13 : 9)
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
     }
 
@@ -151,18 +166,15 @@ struct DayCurveView: View {
 
     // MARK: Datos
 
-    private static let gradient = LinearGradient(colors: [Color(red: 0.95, green: 0.33, blue: 0.18), Color(red: 1.0, green: 0.75, blue: 0.18)],
-                                                 startPoint: .leading, endPoint: .trailing)
-    private static let glow = LinearGradient(colors: [Color(red: 1, green: 0.6, blue: 0.16).opacity(0.32), Color(red: 1, green: 0.6, blue: 0.16).opacity(0.03)],
-                                             startPoint: .top, endPoint: .bottom)
-
     private func curvePath(w: CGFloat, h: CGFloat) -> Path {
         let n = engine.daySamples.count
         return Path { p in
             guard n > 1 else { return }
-            for i in 0..<n {
-                let pt = CGPoint(x: w * Double(i) / Double(n - 1), y: h - h * value(at: i) / 100)
-                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            let window = DayWindow(engine)
+            let from = index(forDay: window.start), to = index(forDay: window.end)
+            for i in from...to {
+                let pt = CGPoint(x: w * window.place(Double(i) / Double(n - 1)), y: h - h * value(at: i) / 100)
+                if i == from { p.move(to: pt) } else { p.addLine(to: pt) }
             }
         }
     }
@@ -185,8 +197,12 @@ struct DayCurveView: View {
     }
 
     private func index(forX x: CGFloat, width: CGFloat) -> Int {
+        index(forDay: DayWindow(engine).day(at: min(1, max(0, Double(x) / Double(width)))))
+    }
+
+    private func index(forDay day: Double) -> Int {
         let n = engine.daySamples.count
-        return min(n - 1, max(0, Int((Double(x) / Double(width) * Double(n - 1)).rounded())))
+        return min(n - 1, max(0, Int((day * Double(n - 1)).rounded())))
     }
 
     private func reading(_ i: Int) -> String {
@@ -234,8 +250,9 @@ struct DayCurveView: View {
     }
 
     private func hit(_ loc: CGPoint, w: CGFloat, h: CGFloat) -> Marker? {
-        markers()
-            .map { m in (m, hypot(w * m.x - loc.x, (h - h * shown(m.value) / 100) - loc.y)) }
+        let window = DayWindow(engine)
+        return markers()
+            .map { m in (m, hypot(w * window.place(m.x) - loc.x, (h - h * shown(m.value) / 100) - loc.y)) }
             .filter { $0.1 < 11 }
             .min { $0.1 < $1.1 }?.0
     }
