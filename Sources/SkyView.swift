@@ -76,14 +76,14 @@ private struct ColorRamp {
         (11, [0x2E67B2, 0x74A2D0, 0xD6CDBB]), (22, [0x1B5FBD, 0x3D8CDB, 0x86BDEC]), (45, [0x1453B4, 0x2C7FD8, 0x72B2EC])])
     /// Nubes: parte iluminada y sombra.
     static let dawnClouds = ColorRamp([
-        (-14, [0x2C3658, 0x141B38]), (-6, [0x7F7199, 0x3B3560]), (-1, [0xFFB9A0, 0x80638C]), (4, [0xFFE3C2, 0xB594A4]), (12, [0xFFFFFF, 0xB4C7DD])])
+        (-14, [0x6A779E, 0x1C2548]), (-6, [0x7F7199, 0x3B3560]), (-1, [0xFFB9A0, 0x80638C]), (4, [0xFFE3C2, 0xB594A4]), (12, [0xFFFFFF, 0xB4C7DD])])
     static let duskClouds = ColorRamp([
-        (-14, [0x2C3658, 0x141B38]), (-6, [0x8A5F86, 0x3B3560]), (-1, [0xFF9F86, 0x7A4672]), (4, [0xFFE3C2, 0xB594A4]), (12, [0xFFFFFF, 0xB4C7DD])])
+        (-14, [0x6A779E, 0x1C2548]), (-6, [0x8A5F86, 0x3B3560]), (-1, [0xFF9F86, 0x7A4672]), (4, [0xFFE3C2, 0xB594A4]), (12, [0xFFFFFF, 0xB4C7DD])])
 }
 
-private extension SkyScene {
+extension SkyScene {
     /// Arriba, centro y horizonte.
-    var skyColors: [RGB] {
+    var skyColors: [SIMD3<Double>] {
         let overcast: [Int]
         if storm { overcast = [0x2B3040, 0x474D60, 0x6A7080] }
         else if rain > 0 || snow > 0 { overcast = [0x3E4B5C, 0x5F6E7F, 0x8593A0] }
@@ -96,7 +96,7 @@ private extension SkyScene {
         }
     }
 
-    var cloudColors: (light: RGB, shade: RGB) {
+    var cloudColors: (light: SIMD3<Double>, shade: SIMD3<Double>) {
         let c = (afternoon ? ColorRamp.duskClouds : .dawnClouds).at(elevation)
         let k = gray * 0.84, lum = 0.12 + 0.88 * daylight
         return (mix(c[0], mix(rgb(0x1C2236), rgb(storm ? 0x6D7686 : (rain > 0 ? 0x96A1AD : 0xC6CFD7)), lum), k),
@@ -106,16 +106,24 @@ private extension SkyScene {
 
 // MARK: - Dibujo del cielo
 
-/// Cielo con sus estrellas, nubes de cada tipo, niebla, lluvia, nieve o tormenta.
+/// El cielo del panel: color, estrellas, nubes y lluvia, nieve o rayos.
 /// Es fijo: solo se vuelve a dibujar cuando cambia la escena.
 struct SkyView: View, Equatable {
     var scene: SkyScene
-    /// En el editor de la curva solo interesan los colores.
-    var weather = true
+    /// Nubes que hay que pintar. Sin ellas (en el editor de la curva) solo se ven los colores.
+    var clouds: CloudRequest?
+    @State private var image: CGImage?
+
+    static func == (a: SkyView, b: SkyView) -> Bool { a.scene == b.scene && a.clouds == b.clouds }
 
     var body: some View {
         Canvas { context, size in
-            SkyPainter(scene: scene, size: size).paint(context, weather: weather)
+            SkyPainter(scene: scene, size: size).paint(context, clouds: image, weather: clouds != nil)
+        }
+        .task(id: clouds) {
+            guard let clouds else { return }
+            let new = await CloudRenderer.shared.image(for: clouds)
+            if !Task.isCancelled { image = new }
         }
         .accessibilityHidden(true)
     }
@@ -124,13 +132,6 @@ struct SkyView: View, Equatable {
 private struct SkyPainter {
     let scene: SkyScene
     let size: CGSize
-    private let light: RGB, shade: RGB
-
-    init(scene: SkyScene, size: CGSize) {
-        self.scene = scene
-        self.size = size
-        (light, shade) = scene.cloudColors
-    }
 
     private var w: Double { size.width }
     private var h: Double { size.height }
@@ -151,26 +152,23 @@ private struct SkyPainter {
         .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: y0), endPoint: CGPoint(x: 0, y: y1))
     }
 
-    func paint(_ context: GraphicsContext, weather: Bool) {
+    func paint(_ context: GraphicsContext, clouds: CGImage?, weather: Bool) {
         let c = scene.skyColors
         let all = Path(CGRect(origin: .zero, size: size))
         context.fill(all, with: vertical([.init(color: color(c[0]), location: 0), .init(color: color(c[1]), location: 0.55),
                                           .init(color: color(c[2]), location: 1)], from: 0, to: h))
         stars(context)
         guard weather else { return }
-        if scene.high > 4 { cirrus(context) }
-        if scene.mid > 4 { altocumulus(context) }
-        if scene.low > 4 { lowClouds(context) }
-        if scene.fog { fog(context) }
+        if let clouds { context.draw(Image(decorative: clouds, scale: 2), in: CGRect(origin: .zero, size: size)) }
         if scene.storm { lightning(context) }
         if scene.rain > 0 { rain(context) }
         if scene.snow > 0 { snow(context) }
 
         // Oscurece un poco detrás de la cifra y de las horas para que se lean con cualquier cielo.
-        let cover = scene.fog ? 1 : max(scene.low, scene.mid, scene.high * 0.5) / 100
+        let cover = scene.fog ? 1 : clamp(max(scene.low, scene.mid, scene.high * 0.35) / 40)
         let navy = Color(red: 0.05, green: 0.09, blue: 0.20)
-        context.fill(all, with: .radialGradient(Gradient(colors: [navy.opacity(0.36 * cover), navy.opacity(0)]),
-                                                center: CGPoint(x: w / 2, y: h * 0.56), startRadius: 0, endRadius: 86))
+        context.fill(all, with: .radialGradient(Gradient(colors: [navy.opacity(0.34 * cover), navy.opacity(0)]),
+                                                center: CGPoint(x: w / 2, y: h * 0.56), startRadius: 0, endRadius: 100))
         context.fill(all, with: vertical([.init(color: navy.opacity(0), location: 0), .init(color: navy.opacity(0.36), location: 1)],
                                          from: h * 0.7, to: h))
     }
@@ -186,133 +184,38 @@ private struct SkyPainter {
         }
     }
 
-    /// Nubes altas: hebras finas.
-    private func cirrus(_ outer: GraphicsContext) {
-        let places: [(x: Double, y: Double)] = [(0.16, 0.2), (0.78, 0.16), (0.02, 0.5), (0.9, 0.5), (0.45, 0.08), (0.66, 0.36), (0.25, 0.42)]
-        outer.drawLayer { context in
-            context.addFilter(.blur(radius: 0.8))
-            if scene.high > 70 {
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color(light, 0.16 * (scene.high - 70) / 30)))
-            }
-            for i in 0..<min(places.count, Int((scene.high / 100 * 7).rounded(.up))) {
-                for j in 0..<7 {
-                    let dx: Double = random(i, j) * 26 - 30
-                    let dy: Double = Double(j) * 3.6 + random(j, i) * 3 - 10
-                    let x: Double = places[i].x * w + dx, y: Double = places[i].y * h + dy
-                    let l: Double = 46 + random(i, j + 9) * 50
-                    let rise: Double = 15 + random(j, i + 2) * 8
-                    var p = Path()
-                    p.move(to: CGPoint(x: x, y: y))
-                    p.addCurve(to: CGPoint(x: x + l, y: y - rise),
-                               control1: CGPoint(x: x + l * 0.35, y: y - 9), control2: CGPoint(x: x + l * 0.7, y: y - 5))
-                    context.stroke(p, with: .color(color(light, 0.16 + random(i, j + 3) * 0.3)),
-                                   style: StrokeStyle(lineWidth: 0.8 + random(j, i + 4) * 1.7, lineCap: .round))
+    /// Un rayo con sus ramas: una línea que se quiebra cada vez más fino.
+    private func lightning(_ outer: GraphicsContext) {
+        func bolt(from a: CGPoint, to b: CGPoint, seed: Int) -> [CGPoint] {
+            var points = [a, b]
+            var swing = hypot(b.x - a.x, b.y - a.y) * 0.17
+            for level in 0..<5 {
+                var next = [points[0]]
+                for i in 1..<points.count {
+                    let p = points[i - 1], q = points[i]
+                    let shift: Double = (random(i + seed, level + seed) - 0.5) * 2 * swing
+                    next += [CGPoint(x: (p.x + q.x) / 2 + shift, y: (p.y + q.y) / 2 + shift * 0.2), q]
                 }
+                points = next
+                swing *= 0.52
             }
+            return points
         }
-    }
-
-    /// Nubes medias: grupos de copos pequeños.
-    private func altocumulus(_ outer: GraphicsContext) {
-        let places: [(x: Double, y: Double)] = [(0.84, 0.2), (0.12, 0.24), (0.96, 0.55), (0.01, 0.58), (0.4, 0.09), (0.66, 0.08), (0.27, 0.45)]
-        outer.drawLayer { context in
-            context.addFilter(.blur(radius: 1.2))
-            if scene.mid > 75 {
-                context.fill(Path(CGRect(origin: .zero, size: size)),
-                             with: .color(color(mix(light, shade, 0.4), 0.4 * (scene.mid - 75) / 25)))
-            }
-            for i in 0..<min(places.count, Int((scene.mid / 100 * 7).rounded(.up))) {
-                for r in 0..<4 {
-                    for q in 0..<6 where random(i * 7 + r, q) > 0.2 {
-                        let edge: Double = 1 - abs(Double(q) - 2.5) / 5         // los del centro del grupo, más grandes
-                        let column = Double(q) - 2.5, row = Double(r) - 1.5
-                        let dx: Double = column * 14.5 + row * 5 + random(q, i + r) * 8
-                        let dy: Double = row * 8 - column * 1.2 + random(r, q + i) * 5 - 3
-                        let x: Double = places[i].x * w + dx, y: Double = places[i].y * h + dy
-                        let a: Double = (4.5 + random(q + r, i) * 4.5) * edge + 1.5
-                        let b: Double = (2.6 + random(i, q + r) * 1.8) * edge + 0.8
-                        context.fill(oval(x, y + 1.7, a, b), with: .color(color(shade, 0.35)))
-                        context.fill(oval(x, y, a, b), with: .color(color(light, 0.4 + random(r, q + i * 3) * 0.3)))
-                    }
-                }
-            }
+        let trunk = bolt(from: CGPoint(x: w * 0.925, y: h * 0.07), to: CGPoint(x: w * 0.9, y: h * 0.76), seed: 3)
+        var main = Path(), branches = Path()
+        main.addLines(trunk)
+        for (i, end) in [(9, CGPoint(x: w * 0.985, y: h * 0.47)), (15, CGPoint(x: w * 0.85, y: h * 0.62)), (21, CGPoint(x: w * 0.96, y: h * 0.72))] {
+            branches.addLines(bolt(from: trunk[i], to: end, seed: i))
         }
-    }
-
-    /// Nubes bajas: cúmulos sueltos y, si casi tapan el cielo, una capa continua detrás.
-    private func lowClouds(_ context: GraphicsContext) {
-        let deck = clamp((scene.low - 65) / 30)
-        if deck > 0 {
-            context.drawLayer { layer in
-                layer.addFilter(.blur(radius: 5))
-                for r in 0..<4 {
-                    for q in 0..<7 {
-                        let shift: Double = r % 2 == 1 ? 0.5 : 0
-                        let x: Double = (Double(q) + shift) / 6.2 * w
-                        let y: Double = h * Double(r) * 0.13 + random(q, r) * 12
-                        let a: Double = 38 + random(r, q) * 22
-                        let b: Double = 15 + random(q + 3, r) * 8
-                        layer.fill(oval(x, y, a, b), with: vertical([.init(color: color(light, 0.55 * deck), location: 0),
-                                                                     .init(color: color(shade, 0.6 * deck), location: 1)], from: y - b, to: y + b))
-                    }
-                }
-            }
-        }
-        let places: [(x: Double, y: Double, scale: Double)] = [(0.1, 0.3, 0.85), (0.92, 0.38, 0.95), (0.8, 0.12, 0.62), (0.24, 0.09, 0.58), (0.0, 0.68, 0.85), (1.0, 0.72, 0.8), (0.52, 0.05, 0.7)]
-        for i in 0..<min(places.count, Int((scene.low / 100 * 8).rounded(.up))) {
-            cumulus(context, x: places[i].x * w, y: places[i].y * h, scale: places[i].scale * (0.8 + scene.low / 250),
-                    index: i, opacity: 0.93 - deck * 0.3)
-        }
-    }
-
-    private func cumulus(_ outer: GraphicsContext, x: Double, y: Double, scale: Double, index i: Int, opacity: Double) {
-        let flip = i % 2 == 0 ? 1.0 : -1.0
-        let base: [(x: Int, y: Int, r: Int)] = [(-30, 0, 13), (-15, -9, 16), (3, -15, 20), (20, -7, 15), (33, 1, 11)]
-        let puffs: [(x: Double, y: Double, r: Double)] = base.map { p in
-            let px: Double = Double(p.x) * flip + (random(i, p.r) - 0.5) * 6
-            let py: Double = Double(p.y) + (random(i, p.x + 50) - 0.5) * 5
-            let pr: Double = Double(p.r) * (0.9 + random(i, p.r + 7) * 0.22)
-            return (px, py, pr)
-        }
-        var shape = Path(roundedRect: CGRect(x: -44, y: -3, width: 88, height: 15), cornerRadius: 7.5)
-        for p in puffs { shape.addPath(oval(p.x, p.y, p.r, p.r)) }
-        outer.drawLayer { context in
-            context.opacity = opacity
-            context.translateBy(x: x, y: y)
-            context.scaleBy(x: scale, y: scale)
-            context.addFilter(.blur(radius: 0.7))
-            context.drawLayer { cloud in
-                cloud.fill(shape, with: vertical([.init(color: color(light), location: 0), .init(color: color(mix(light, shade, 0.12)), location: 0.45),
-                                                  .init(color: color(shade), location: 1)], from: -34, to: 13))
-                cloud.clip(to: shape)
-                for p in puffs {        // volumen: cada bulto recibe la luz por arriba
-                    cloud.fill(oval(p.x, p.y, p.r, p.r),
-                               with: .radialGradient(Gradient(colors: [color(mix(light, RGB(1, 1, 1), 0.25), 0.6), color(light, 0)]),
-                                                     center: CGPoint(x: p.x - p.r * 0.25, y: p.y - p.r * 0.4), startRadius: 0, endRadius: p.r * 1.2))
-                }
-            }
-        }
-    }
-
-    private func fog(_ outer: GraphicsContext) {
-        let tone = mix(rgb(0x2A3040), rgb(0xD3D9DD), 0.12 + 0.88 * scene.daylight)
+        let glow = Color(red: 0.72, green: 0.80, blue: 1)
         outer.drawLayer { context in
             context.addFilter(.blur(radius: 9))
-            for i in 0..<5 {
-                let x: Double = w * (0.2 + 0.6 * random(i, 1)), y: Double = h * (0.4 + Double(i) * 0.14)
-                context.fill(oval(x, y, w * 0.7, 11), with: .color(color(tone, 0.3)))
-            }
+            context.stroke(main, with: .color(glow.opacity(0.75)), lineWidth: 11)
         }
-    }
-
-    private func lightning(_ outer: GraphicsContext) {
-        var bolt = Path()
-        let zigzag: [(x: Double, y: Double)] = [(4, 0), (-7, 21), (0, 21), (-5, 42), (11, 15), (3, 15), (11, 0)]
-        bolt.addLines(zigzag.map { CGPoint(x: w * 0.9 + $0.x, y: h * 0.5 + $0.y) })
-        bolt.closeSubpath()
         outer.drawLayer { context in
-            context.addFilter(.shadow(color: Color(red: 1, green: 0.93, blue: 0.59).opacity(0.95), radius: 7))
-            context.fill(bolt, with: .color(Color(red: 1, green: 0.95, blue: 0.72)))
+            context.addFilter(.shadow(color: glow, radius: 3))
+            context.stroke(branches, with: .color(.white.opacity(0.7)), style: StrokeStyle(lineWidth: 0.7, lineJoin: .round))
+            context.stroke(main, with: .color(.white), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
         }
     }
 

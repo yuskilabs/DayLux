@@ -85,7 +85,12 @@ struct DayArc: View {
                 return p
             }
             let t = progress.fraction, gap = 0.062
-            if t + gap < 1 { context.fill(band(t + gap, 1), with: .color(.white.opacity(0.34))) }
+            if t + gap < 1 {
+                // Una sombra fina lo separa de las nubes blancas.
+                var ahead = context
+                ahead.addFilter(.shadow(color: .black.opacity(0.45), radius: 2.5))
+                ahead.fill(band(t + gap, 1), with: .color(.white.opacity(0.42)))
+            }
             if t > gap {
                 let colors = progress.night
                     ? [Color(red: 0.44, green: 0.50, blue: 0.82), Color(red: 0.76, green: 0.80, blue: 1)]

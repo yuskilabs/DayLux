@@ -1,0 +1,45 @@
+name: Prueba temporal
+on:
+  push:
+    branches: [claude/project-thread-kyeuyh]
+permissions:
+  contents: write
+jobs:
+  capturas:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26-intel, macos-26] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          D=$PWD/shots/${{ matrix.os }}; mkdir -p "$D" b
+          { swiftc -O -parse-as-library Sources/Clouds.swift Sources/SkyView.swift Sources/DayArc.swift Sources/Solar.swift prueba/bench/Bench.swift -o b/bench && b/bench "$D"; } 2>&1 | tee "$D/bench.txt"
+      - run: |
+          set -o pipefail
+          D=$PWD/shots/${{ matrix.os }}; mkdir -p "$D" tmpsrc
+          sed -i '' 's/^swiftc -O .*/swiftc -Onone -parse-as-library \\/; s/arm64-apple/'$(uname -m)'-apple/' build.sh
+          sed -i '' 's#Sources/\*.swift#tmpsrc/*.swift -Xfrontend -warn-long-expression-type-checking=800#' build.sh
+          cp Sources/*.swift prueba/Shot.swift tmpsrc/
+          sed -i '' 's/Date()/Fake.now/g' tmpsrc/PanelParts.swift
+          sed -i '' 's/Date().timeIntervalSince(engine.dayStart)/Fake.now.timeIntervalSince(engine.dayStart)/' tmpsrc/CurveView.swift
+          sed -i '' 's#NSApp.applicationIconImage#NSImage(contentsOf: Bundle.main.url(forResource: "AppIcon", withExtension: "icns")!)!#' tmpsrc/SettingsWindow.swift
+          sed -i '' 's/private(set) var state/var state/' tmpsrc/Updater.swift
+          sed -i '' -e 's/let now = Date(), afternoon/let now = Fake.now, afternoon/' -e 's/var s = currentSky?.scene(at: now) ?? SkyScene()/var s = Fake.scene ?? currentSky?.scene(at: now) ?? SkyScene()/' -e 's/sky.temperature(at: Date())/(Fake.scene == nil ? sky.temperature(at: Date()) : Fake.temp)/' tmpsrc/Engine.swift
+          sed -i '' '/var skyScene: SkyScene {/{n;s/Date()/Fake.now/;}' tmpsrc/Engine.swift
+          bash build.sh > "$D/build.txt" 2>&1 & B=$!
+          for i in $(seq 1 200); do kill -0 $B 2>/dev/null || break; sleep 1; done
+          if kill -0 $B 2>/dev/null; then echo "COLGADO" >> "$D/build.txt"; pkill swift-frontend; exit 1; fi
+          wait $B || exit 1
+          open -n --env TZ=Europe/Madrid build/DayLux.app --args "$D"
+          for i in $(seq 1 400); do
+            if [ -f $D/req ]; then read N NAME < $D/req || true; if [ "$N" = 0 ]; then screencapture -x "$D/$NAME.png"; else screencapture -x -o -l "$N" "$D/$NAME.png"; fi; rm -f $D/req; fi
+            grep -q "^fin" $D/log.txt 2>/dev/null && break; sleep 0.05
+          done
+          cat $D/log.txt
+          grep -q "^fin" $D/log.txt || { pgrep -x DayLux && sample DayLux 2 -file "$D/sample.txt"; sleep 8; cp ~/Library/Logs/DiagnosticReports/DayLux* "$D/" 2>/dev/null || true; screencapture -x "$D/zz-pantalla.png"; }
+      - if: always()
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -A -f shots && git commit -qm "Capturas de prueba [skip ci]"; for i in 1 2 3; do git pull -q --rebase && git push && break; done
