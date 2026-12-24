@@ -1,6 +1,6 @@
 # DayLux (antes BrilloSolar): estado del proyecto
 
-Última actualización: 23/12/2026 · última versión: **2.6.1**
+Última actualización: 24/12/2026 · última versión: **2.7.0**
 
 ## Qué es
 
@@ -59,7 +59,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - Brillo por app mientras está delante (2.4.0). Abrir al iniciar sesión. Redetección al despertar o reconectar.
 - Icono: logo DayLux (arco afilado con sol), versión clara y oscura.
 - Aviso de DDC en el panel y copia de seguridad de ajustes en un .json (2.1.0).
-- Opciones para días nublados: nubosidad de Open-Meteo y borrado del ajuste manual cada mañana (2.2.0).
+- Opciones para días nublados: cielo según Open-Meteo, con cuatro formas de medirlo (2.7.0), y borrado del ajuste manual cada mañana (2.2.0).
 
 ## Historial
 
@@ -82,6 +82,7 @@ Historia: hasta la 1.5 se copiaba el zip a `~/Downloads/Apps/BrilloSolar-build` 
 - 2.0.0: la app pasa a llamarse **DayLux** (identificador `com.yuskilabs.daylux`, zip `DayLux_vX.Y.Z.zip`). Traspaso automático de ajustes, curva y atajos desde BrilloSolar. Logo nuevo: arco afilado con degradado y sol con rayos pasado el mediodía; letra Kanit («Day» 500, «Lux» 700 con degradado). Icono con versión clara y oscura (AppIcon.icon de Icon Composer compilado con actool; AppIcon.icns de reserva). Icono de la barra con el mismo logo en monocromo, y el % dibujado dentro de la imagen para que quede centrado. URL `daylux://`. Scripts de la marca en assets/marca/.
 - 2.0.1: vuelven los sliders «Brillo mínimo (noche)» y «Brillo máximo (mediodía)» en Ajustes, conectados a la curva (mueven sus puntos de noche y mediodía y escalan los intermedios en proporción). «Sol a partir del cual es noche» pasa a llamarse «Altura del sol para el brillo de noche», con explicación.
 - 2.0.2: se quitan las URL antiguas brillosolar:// (Alejandro no las usa); solo queda daylux://.
+- 2.7.0 (24/12/2026): «Cómo se mide» en Días nublados (idea de Alejandro): Combinado (por defecto), Radiación solar, Nubes por capas o Nubosidad total (`Sources/Sky.swift`). Fórmulas ajustadas con un año de datos por horas de Open-Meteo en Málaga (20/12/2025-20/12/2026, 4174 horas de luz): radiación / cielo despejado de Haurwitz, gris = (0,9 − índice) / 0,65; capas = 1 − (1 − baja^2,5)(1 − 0,6·media^2,5)(1 − 0,15·alta^2,5), con correlación 0,90 con la radiación frente a 0,71 de la nubosidad total, que de media bajaba más del doble de lo que correspondía. Combinado = 70 % radiación + 30 % capas. La radiación es la media de la hora anterior: se sitúa en el centro de esa hora. Ajustes compara lo que bajaría ahora cada método.
 - 2.6.1 (23/12/2026): arreglos de la auditoría de la 2.6.0. Los botones del monitor se leen antes de aplicar la curva (antes la curva podía pisar el cambio). Cada brillo escrito se comprueba leyéndolo y se repite hasta dos veces; si no se confirma, no se toma por un ajuste del usuario y se reenvía cada 15 s; tras despertar o reconectar no se leen los botones durante 10 s. Los sliders de mínimo y máximo ya no aplanan la curva al juntarse. Escala DDC limitada a 1-65535 (un valor enorme cerraba la app) y aplicada también en manual. Coordenadas a mano con coma o punto y con límites. Transición suave de unas 25 escrituras de verdad (antes casi 100). El aviso de DDC solo cuenta transiciones completas fallidas. El aviso de ubicación se quita al recuperarla y se reintenta a los 5 min. Un ajuste manual de día no baja la noche del mínimo configurado (decisión de Alejandro); si de noche se elige menos, se respeta.
 - 2.6.0 (23/12/2026): al apagar, reiniciar o cerrar sesión (willPowerOff y evento de cierre con motivo) deja el monitor al 50 % para que se vea la pantalla de bloqueo al encender (Alejandro se la encontraba al 20 %). Ajustes › Monitor. Si el apagado se cancela, a los 60 s vuelve el brillo de antes; en manual, al arrancar se recupera el brillo que había.
 - 2.5.0 (23/12/2026): actualización desde GitHub (`Sources/Updater.swift`): busca al abrir, cada 6 h y al abrir el panel si ha pasado 1 h; instala solo al pulsar «Actualizar»; exige el requisito de firma de la app en marcha y una versión mayor; si cambia el certificado, la actualización se rechaza y hay que instalar a mano. Vuelta automática a la curva tras un atajo (por defecto al amanecer). Teclas globales para los tres atajos (`Sources/PresetKeys.swift`, Carbon, sin permisos). Los cambios hechos con los botones del monitor se leen cada 15 s y cuentan como ajuste manual; solo si antes el monitor devolvía lo escrito, para no confundirse con modos que ignoran el brillo.

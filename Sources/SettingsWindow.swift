@@ -315,12 +315,19 @@ private struct CloudSettings: View {
         VStack(alignment: .leading, spacing: 14) {
             Card {
                 ToggleRow("Bajar el brillo si está nublado",
-                          "Reduce el brillo por encima del mínimo de noche según las nubes",
+                          "Reduce el brillo por encima del mínimo de noche según lo gris que esté el cielo",
                           isOn: $engine.cloudEnabled)
                 if engine.cloudEnabled {
                     Line()
-                    SliderRow(title: "Reducción con el cielo cubierto",
-                              detail: "Empieza a notarse a partir del 20 % de nubes",
+                    Row("Cómo se mide", engine.skyMethod.detail) {
+                        Picker("Cómo se mide", selection: $engine.skyMethod) {
+                            ForEach(SkyMethod.allCases) { Text($0.name).tag($0) }
+                        }
+                        .labelsHidden().fixedSize()
+                    }
+                    Line()
+                    SliderRow(title: "Reducción con el cielo gris",
+                              detail: "Lo máximo que baja, con el cielo cubierto y oscuro",
                               value: $engine.cloudStrength, range: 0...60, format: "%.0f %%")
                 }
             }
@@ -335,7 +342,8 @@ private struct CloudSettings: View {
                         .padding(.horizontal, 14).padding(.vertical, 11)
                     }
                 }
-                Note("La nubosidad es la de tu ubicación, según Open-Meteo. Se consulta cada 30 minutos y necesita internet; sin datos, se usa la curva normal.")
+                if !engine.skyComparison.isEmpty { Note(engine.skyComparison) }
+                Note("«Luz» es la que llega al suelo comparada con la de un día despejado a la misma hora. Los datos son la previsión de Open-Meteo para tu ubicación: se consultan cada 30 minutos y necesitan internet. Sin datos, se usa la curva normal.")
             }
         }
     }
@@ -708,7 +716,7 @@ private struct AboutView: View {
             Card {
                 Row("Código fuente") { link("GitHub", "https://github.com/yuskilabs/DayLux") }
                 Line()
-                Row("Datos de nubosidad") { link("Open-Meteo (CC BY 4.0)", "https://open-meteo.com") }
+                Row("Datos del cielo") { link("Open-Meteo (CC BY 4.0)", "https://open-meteo.com") }
             }
         }
     }

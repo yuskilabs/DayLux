@@ -77,10 +77,14 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var cloudEnabled = false     { didSet { save(cloudEnabled, "cloudEnabled"); if !loading { cloudEnabled ? fetchClouds() : settingsChanged() } } }
     /// Reducción (en %) del brillo por encima del mínimo con el cielo totalmente cubierto.
     @Published var cloudStrength = 25.0     { didSet { save(cloudStrength, "cloudStrength"); settingsChanged() } }
+    /// Con qué datos se decide lo gris que está el cielo.
+    @Published var skyMethod = SkyMethod.combined { didSet { save(skyMethod.rawValue, "skyMethod"); settingsChanged() } }
     /// Nubosidad actual (0-100) o nil si no hay datos.
     @Published var cloudCover: Double?
     @Published var cloudStatus = ""
-    private var cloudHours: [(date: Date, cover: Double)] = []
+    /// Lo que bajaría ahora cada método, para comparar en Ajustes.
+    @Published var skyComparison = ""
+    private var sky: SkyForecast?
     private var cloudFetched: Date?
     private var cloudTimer: Timer?
     /// Brillo propio de algunas apps mientras están delante.
@@ -211,6 +215,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         resetOffsetDaily = b("resetOffsetDaily") ?? resetOffsetDaily
         cloudEnabled = b("cloudEnabled") ?? cloudEnabled
         cloudStrength = d("cloudStrength") ?? cloudStrength
+        skyMethod = defaults.string(forKey: "skyMethod").flatMap(SkyMethod.init) ?? skyMethod
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -257,10 +262,10 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     // MARK: Nubosidad
     /// Fracción (0-1) en que se reduce el brillo por encima del mínimo por las nubes.
-    /// Por debajo del 20 % de nubes no se toca; con el cielo cubierto se aplica la reducción completa.
-    func cloudReduction(at date: Date) -> Double {
-        guard cloudEnabled, let c = cover(at: date) else { return 0 }
-        return min(0.9, max(0, cloudStrength / 100)) * min(1, max(0, (c - 20) / 80))
+    /// Con el cielo despejado no se toca; con el cielo del todo gris se aplica la reducción completa.
+    func cloudReduction(at date: Date, method: SkyMethod? = nil) -> Double {
+        guard cloudEnabled, let d = currentSky?.dullness(at: date, method: method ?? skyMethod) else { return 0 }
+        return min(0.9, max(0, cloudStrength / 100)) * d
     }
 
     /// Brillo de la curva con la corrección por nubes. El mínimo de noche no cambia.
@@ -271,26 +276,37 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         return n + (v - n) * (1 - r)
     }
 
-    /// Nubosidad interpolada entre las horas de la previsión (nil si no hay datos recientes).
-    private func cover(at date: Date) -> Double? {
-        guard let f = cloudFetched, Date().timeIntervalSince(f) < 3 * 3600, !cloudHours.isEmpty else { return nil }
-        guard let j = cloudHours.firstIndex(where: { $0.date > date }) else { return nil }
-        guard j > 0 else { return cloudHours[0].cover }
-        let a = cloudHours[j - 1], b = cloudHours[j]
-        let k = date.timeIntervalSince(a.date) / b.date.timeIntervalSince(a.date)
-        return a.cover + (b.cover - a.cover) * k
+    /// Previsión del cielo (nil si no hay datos recientes).
+    private var currentSky: SkyForecast? {
+        guard let f = cloudFetched, Date().timeIntervalSince(f) < 3 * 3600 else { return nil }
+        return sky
     }
 
     private struct OpenMeteo: Decodable {
-        struct Hourly: Decodable { let time: [Double]; let cloud_cover: [Double?] }
+        struct Hourly: Decodable {
+            let time: [Double]
+            let cloud_cover: [Double?]
+            let cloud_cover_low, cloud_cover_mid, cloud_cover_high, shortwave_radiation: [Double?]?
+        }
         let hourly: Hourly
+
+        /// Si faltan las capas, se cuenta toda la nubosidad como nubes bajas.
+        var hours: [SkyHour] {
+            func at(_ list: [Double?]?, _ i: Int) -> Double? { list.flatMap { $0.indices.contains(i) ? $0[i] : nil } }
+            return hourly.time.indices.compactMap { i in
+                guard let total = at(hourly.cloud_cover, i) else { return nil }
+                return SkyHour(date: Date(timeIntervalSince1970: hourly.time[i]), total: total,
+                               low: at(hourly.cloud_cover_low, i) ?? total, mid: at(hourly.cloud_cover_mid, i) ?? 0,
+                               high: at(hourly.cloud_cover_high, i) ?? 0, radiation: at(hourly.shortwave_radiation, i))
+            }
+        }
     }
 
-    /// Descarga la nubosidad por horas de Open-Meteo (gratis, sin clave). Cada 30 minutos.
+    /// Descarga las nubes y la radiación solar por horas de Open-Meteo (gratis, sin clave). Cada 30 minutos.
     func fetchClouds(onlyIfStale: Bool = false) {
         guard cloudEnabled else { return }
         if onlyIfStale, let f = cloudFetched, Date().timeIntervalSince(f) < 20 * 60 { return }
-        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=cloud_cover&past_days=1&forecast_days=2&timeformat=unixtime&timezone=GMT",
+        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,shortwave_radiation&past_days=1&forecast_days=2&timeformat=unixtime&timezone=GMT",
                        latitude, longitude)
         guard let url = URL(string: s) else { return }
         if cloudFetched == nil { cloudStatus = "Consultando la nubosidad…" }
@@ -298,12 +314,12 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             let parsed = data.flatMap { try? JSONDecoder().decode(OpenMeteo.self, from: $0) }
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard let h = parsed?.hourly else {
+                guard let hours = parsed?.hours, !hours.isEmpty else {
                     Log.write("nubosidad: error al consultar Open-Meteo (\(error?.localizedDescription ?? "respuesta no válida"))")
-                    if self.cover(at: Date()) == nil { self.cloudStatus = "Sin datos de nubosidad (¿sin internet?)"; self.cloudCover = nil }
+                    if self.currentSky == nil { self.cloudStatus = "Sin datos de nubosidad (¿sin internet?)"; self.cloudCover = nil }
                     return
                 }
-                self.cloudHours = zip(h.time, h.cloud_cover).compactMap { t, c in c.map { (date: Date(timeIntervalSince1970: t), cover: $0) } }
+                self.sky = SkyForecast(hours: hours, latitude: self.latitude, longitude: self.longitude)
                 self.cloudFetched = Date()
                 self.updateCloudStatus()
                 self.apply()
@@ -312,13 +328,21 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func updateCloudStatus() {
-        cloudCover = cover(at: Date())
+        let now = Date()
+        cloudCover = currentSky?.clouds(at: now)?.total
         let f = DateFormatter(); f.dateFormat = "HH:mm"
-        if let c = cloudCover {
-            let r = cloudReduction(at: Date()) * 100
-            cloudStatus = String(format: "Nubes ahora: %.0f %% · brillo −%.0f %% · Open-Meteo, %@", c, r, f.string(from: cloudFetched ?? Date()))
+        if let sky = currentSky, let c = cloudCover {
+            func drop(_ m: SkyMethod) -> String {
+                let r = Int((cloudReduction(at: now, method: m) * 100).rounded())
+                return r > 0 ? "−\(r) %" : "0 %"
+            }
+            let light = sky.light(at: now).map { String(format: " · luz %.0f %%", min(100, $0 * 100)) } ?? ""
+            cloudStatus = String(format: "Nubes ahora: %.0f %%%@ · brillo %@ · Open-Meteo, %@", c, light,
+                                 drop(skyMethod), f.string(from: cloudFetched ?? now))
+            skyComparison = "Ahora bajaría: combinado \(drop(.combined)), radiación \(drop(.radiation)), capas \(drop(.layers)), nubosidad total \(drop(.total))."
         } else {
-            cloudStatus = "Sin datos de nubosidad"
+            cloudStatus = "Sin datos del cielo"
+            skyComparison = ""
         }
     }
 
@@ -742,7 +766,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
             useSystemLocation: useSystemLocation, latitude: latitude, longitude: longitude,
             keysEnabled: keysEnabled, plainFKeys: plainFKeys, keyStep: keyStep,
             learnFromAdjustments: learnFromAdjustments, showPercent: showPercent,
-            resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength,
+            resetOffsetDaily: resetOffsetDaily, cloudEnabled: cloudEnabled, cloudStrength: cloudStrength, skyMethod: skyMethod.rawValue,
             appRules: appRules, presetReturn: presetReturn, followMonitor: followMonitor,
             powerOffEnabled: powerOffEnabled, powerOffBrightness: powerOffBrightness,
             checkUpdates: Updater.shared.automatic)
@@ -800,6 +824,7 @@ final class Engine: NSObject, ObservableObject, CLLocationManagerDelegate {
         if let v = b.powerOffBrightness { powerOffBrightness = min(100, max(0, v)) }
         if let v = b.checkUpdates { Updater.shared.automatic = v }
         if let v = b.cloudStrength { cloudStrength = v }
+        if let v = b.skyMethod.flatMap(SkyMethod.init) { skyMethod = v }
         if let v = b.cloudEnabled { cloudEnabled = v }
         if let v = b.autoMode { autoMode = v }
         Log.write("ajustes importados de \(url.lastPathComponent)")
@@ -950,6 +975,7 @@ struct SettingsBackup: Codable {
     var resetOffsetDaily: Bool?
     var cloudEnabled: Bool?
     var cloudStrength: Double?
+    var skyMethod: String?
     var appRules: [AppRule]?
     var presetReturn: Int?
     var followMonitor: Bool?
