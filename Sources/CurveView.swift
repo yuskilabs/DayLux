@@ -6,11 +6,15 @@ enum CurveHandle: Equatable {
     case night, noon, morning(UUID), afternoon(UUID)
 }
 
-/// Gráfica del día por horas. En el editor, los puntos se pueden añadir, arrastrar y borrar.
+/// Gráfica del día por horas: en naranja en el panel y en blanco, sobre el cielo, en el editor. En el editor, los puntos se pueden añadir, arrastrar y borrar.
 struct DayCurveView: View {
     @EnvironmentObject var engine: Engine
     var editable: Bool
     var includeOffset = true
+    /// Lo que se prolonga hacia abajo el relleno, para llegar al borde del cielo.
+    var bleed: CGFloat = 0
+    /// Hora y brillo bajo el ratón (nil al salir). Si no se pone, se muestran sobre la gráfica.
+    var onRead: ((String?) -> Void)?
 
     @State private var hoverX: CGFloat?
     @State private var dragHandle: CurveHandle?
@@ -32,15 +36,14 @@ struct DayCurveView: View {
             let w = g.size.width, h = g.size.height
             let n = engine.daySamples.count
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05))
-                ForEach([6, 12, 18], id: \.self) { hour in
-                    Rectangle().fill(Color.primary.opacity(0.08))
-                        .frame(width: 1, height: h)
-                        .offset(x: w * Double(hour) / 24)
-                }
                 if editable {
-                    ForEach([25, 50, 75], id: \.self) { v in
-                        Rectangle().fill(Color.primary.opacity(0.06))
+                    ForEach([6, 12, 18], id: \.self) { hour in
+                        Rectangle().fill(Color.white.opacity(0.13))
+                            .frame(width: 1, height: h + bleed)
+                            .offset(x: w * Double(hour) / 24)
+                    }
+                    ForEach([25, 50, 75, 100], id: \.self) { v in
+                        Rectangle().fill(Color.white.opacity(0.13))
                             .frame(width: w, height: 1)
                             .offset(y: h - h * Double(v) / 100)
                     }
@@ -49,47 +52,65 @@ struct DayCurveView: View {
                 Path { p in
                     guard n > 1 else { return }
                     p.addPath(line)
-                    p.addLine(to: CGPoint(x: w, y: h))
-                    p.addLine(to: CGPoint(x: 0, y: h))
+                    p.addLine(to: CGPoint(x: w, y: h + bleed))
+                    p.addLine(to: CGPoint(x: 0, y: h + bleed))
                     p.closeSubpath()
                 }
-                .fill(Self.gradient).opacity(0.16)
-                line.stroke(Self.gradient, lineWidth: 2.5)
+                .fill(editable ? AnyShapeStyle(Color(red: 0.02, green: 0.07, blue: 0.18).opacity(0.34)) : AnyShapeStyle(Self.glow))
+                line.stroke(editable ? AnyShapeStyle(Color.white.opacity(0.9)) : AnyShapeStyle(Self.gradient),
+                            style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
 
-                Rectangle().fill(Color.primary.opacity(0.45))
-                    .frame(width: 1.5, height: h)
-                    .offset(x: w * nowFraction() - 0.75)
-
+                if n > 1 {
+                    let x = w * nowFraction()
+                    let y = h - h * value(at: index(forX: x, width: w)) / 100
+                    if editable {
+                        sun(20).position(x: x, y: y)
+                    } else {
+                        Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: h)) }
+                            .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                        Circle().fill(Color(red: 1, green: 0.69, blue: 0.12))
+                            .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                            .frame(width: 13, height: 13)
+                            .position(x: x, y: y)
+                    }
+                }
                 if editable {
                     ForEach(markers()) { m in
-                        dot(13).position(x: w * m.x, y: h - h * shown(m.value) / 100)
+                        dot.position(x: w * m.x, y: h - h * shown(m.value) / 100)
                     }
-                } else if n > 1 {
-                    // En el panel solo se marca el momento actual.
-                    let x = w * nowFraction()
-                    dot(9).position(x: x, y: h - h * value(at: index(forX: x, width: w)) / 100)
                 }
 
                 if let hx = hoverX, n > 1 {
                     let i = index(forX: hx, width: w)
-                    Text(tooltip(i))
-                        .font(.caption2.monospacedDigit())
-                        .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(Capsule().fill(.regularMaterial))
-                        .fixedSize()
-                        .position(x: min(max(hx, 60), w - 60), y: 12)
-                        .allowsHitTesting(false)
-                    Rectangle().fill(Color.primary.opacity(0.25))
+                    if onRead == nil {
+                        Text(tooltip(i))
+                            .font(.caption2.monospacedDigit())
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(Capsule().fill(Color.black.opacity(0.5)))
+                            .fixedSize()
+                            .position(x: min(max(hx, 60), w - 60), y: 12)
+                            .allowsHitTesting(false)
+                    }
+                    Rectangle().fill((editable ? Color.white : .primary).opacity(0.35))
                         .frame(width: 1, height: h)
                         .offset(x: hx)
                         .allowsHitTesting(false)
+                    if !editable {
+                        Circle().fill(Color.primary).frame(width: 7, height: 7)
+                            .position(x: hx, y: h - h * value(at: i) / 100)
+                            .allowsHitTesting(false)
+                    }
                 }
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let p): hoverX = p.x
-                case .ended: hoverX = nil
+                case .active(let p):
+                    hoverX = min(w, max(0, p.x))
+                    if n > 1 { onRead?(reading(index(forX: p.x, width: w))) }
+                case .ended:
+                    hoverX = nil
+                    onRead?(nil)
                 }
             }
             .gesture(dragGesture(w: w, h: h), including: editable ? .all : .none)
@@ -104,17 +125,36 @@ struct DayCurveView: View {
         }
     }
 
-    private func dot(_ size: CGFloat) -> some View {
-        Circle().fill(Color.daylux)
-            .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 2))
+    private var dot: some View {
+        Circle().fill(Color.white)
+            .overlay(Circle().strokeBorder(Color(red: 0.10, green: 0.33, blue: 0.65), lineWidth: 2))
+            .frame(width: 13, height: 13)
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+    }
+
+    /// El sol en el momento actual (de noche, la luna; con el cielo gris, apagado).
+    private func sun(_ size: CGFloat) -> some View {
+        let night = engine.elevation < -4
+        let gray = night ? 0 : engine.skyScene.gray
+        let color = night ? Color(red: 0.90, green: 0.92, blue: 1)
+            : Color(red: 1 - 0.07 * gray, green: 0.83 + 0.11 * gray, blue: 0.30 + 0.66 * gray)
+        let glow = night ? Color(red: 0.65, green: 0.72, blue: 1) : Color(red: 1, green: 0.87, blue: 0.48)
+        return Circle().fill(color)
+            .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
             .frame(width: size, height: size)
+            .background(RadialGradient(colors: [glow.opacity(0.75), glow.opacity(0.28), glow.opacity(0)],
+                                       center: .center, startRadius: size * 0.3, endRadius: size * 2)
+                .frame(width: size * 4, height: size * 4)
+                .opacity(1 - 0.6 * gray))
+            .allowsHitTesting(false)
     }
 
     // MARK: Datos
 
-    private static let gradient = LinearGradient(colors: [Color(red: 0.95, green: 0.33, blue: 0.18),
-                                                          Color(red: 1.0, green: 0.75, blue: 0.18)],
+    private static let gradient = LinearGradient(colors: [Color(red: 0.95, green: 0.33, blue: 0.18), Color(red: 1.0, green: 0.75, blue: 0.18)],
                                                  startPoint: .leading, endPoint: .trailing)
+    private static let glow = LinearGradient(colors: [Color(red: 1, green: 0.6, blue: 0.16).opacity(0.32), Color(red: 1, green: 0.6, blue: 0.16).opacity(0.03)],
+                                             startPoint: .top, endPoint: .bottom)
 
     private func curvePath(w: CGFloat, h: CGFloat) -> Path {
         let n = engine.daySamples.count
@@ -149,9 +189,13 @@ struct DayCurveView: View {
         return min(n - 1, max(0, Int((Double(x) / Double(width) * Double(n - 1)).rounded())))
     }
 
-    private func tooltip(_ i: Int) -> String {
+    private func reading(_ i: Int) -> String {
         let t = engine.dayStart.addingTimeInterval(Double(i) * Engine.sampleStep)
-        return String(format: "%@ · %.0f %% · %.0f°", Self.timeFormat.string(from: t), value(at: i), engine.daySamples[i])
+        return String(format: "%@ · %.0f %%", Self.timeFormat.string(from: t), value(at: i))
+    }
+
+    private func tooltip(_ i: Int) -> String {
+        reading(i) + String(format: " · %.0f°", engine.daySamples[i])
     }
 
     /// Fracción del día en que el sol pasa por una altura, por la mañana o por la tarde.

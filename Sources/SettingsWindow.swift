@@ -17,27 +17,14 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .curve: return "sun.max.fill"
-        case .clouds: return "cloud.fill"
-        case .apps: return "square.grid.2x2.fill"
+        case .curve: return "sun.max"
+        case .clouds: return "cloud"
+        case .apps: return "square.grid.2x2"
         case .presets: return "slider.horizontal.3"
-        case .keyboard: return "keyboard.fill"
+        case .keyboard: return "keyboard"
         case .monitor: return "display"
-        case .general: return "gearshape.fill"
-        case .about: return "info"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .curve: return .daylux
-        case .clouds: return Color(red: 0.29, green: 0.56, blue: 0.85)
-        case .apps: return Color(red: 0.27, green: 0.69, blue: 0.40)
-        case .presets: return Color(red: 0.63, green: 0.36, blue: 0.84)
-        case .keyboard: return Color(red: 0.42, green: 0.45, blue: 0.50)
-        case .monitor: return Color(red: 0.16, green: 0.63, blue: 0.60)
-        case .general: return Color(red: 0.56, green: 0.56, blue: 0.58)
-        case .about: return Color(red: 0.26, green: 0.49, blue: 0.72)
+        case .general: return "gearshape"
+        case .about: return "info.circle"
         }
     }
 }
@@ -54,12 +41,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 660),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 700),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = "Ajustes de DayLux"
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
+            w.titlebarSeparatorStyle = .none
+            // Barra de herramientas vacía: coloca los botones de la ventana dentro de la barra lateral flotante.
+            w.toolbar = NSToolbar()
+            w.toolbarStyle = .unified
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsRootView()
                 .environmentObject(Engine.shared)
@@ -82,37 +73,50 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
 // MARK: - Estructura
 
-/// Fondo translúcido de barra lateral, como en Ajustes del Sistema.
-private struct SidebarBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let v = NSVisualEffectView()
-        v.material = .sidebar
-        v.blendingMode = .behindWindow
-        return v
+private extension View {
+    /// Barra lateral flotante: cristal en macOS 26 y posteriores, material translúcido en los anteriores.
+    @ViewBuilder func sidebarBackground() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(shape.fill(.regularMaterial).shadow(color: .black.opacity(0.15), radius: 8, y: 2))
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.08)))
+        }
     }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 struct SettingsRootView: View {
     @EnvironmentObject var navigation: SettingsNavigation
+    @EnvironmentObject var engine: Engine
+
+    private let sidebarWidth: CGFloat = 200
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-            Divider()
+        let curve = navigation.section == .curve
+        ZStack(alignment: .topLeading) {
+            Color(nsColor: .windowBackgroundColor)
+            if curve {      // el cielo pasa por detrás de la barra lateral
+                SkyView(scene: engine.skyScene, weather: false).equatable().frame(height: CurveSky.height)
+            }
             VStack(alignment: .leading, spacing: 0) {
-                Text(navigation.section.rawValue)
-                    .font(.title2.weight(.semibold))
-                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
+                if curve {
+                    CurveSky()      // no se desplaza, para ver la curva mientras se mueven los sliders
+                } else {
+                    Text(navigation.section.rawValue)
+                        .font(.kanit(24))
+                        .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12)
+                }
                 ScrollView {
                     content
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24).padding(.bottom, 24).padding(.top, 2)
+                        .padding(.horizontal, 24).padding(.bottom, 24).padding(.top, curve ? 14 : 2)
                 }
                 .id(navigation.section)     // cada sección empieza arriba
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .padding(.leading, sidebarWidth + 8)
+            sidebar.padding(8)
         }
         .ignoresSafeArea()
         .toggleStyle(.switch)
@@ -124,22 +128,21 @@ struct SettingsRootView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsSection.allCases) { s in
                 let selected = navigation.section == s
                 Button { navigation.section = s } label: {
                     HStack(spacing: 9) {
                         Image(systemName: s.icon)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(RoundedRectangle(cornerRadius: 6)
-                                .fill(s.color))
-                        Text(s.rawValue).fontWeight(selected ? .medium : .regular)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(selected ? Color.daylux : Color.primary)
+                            .frame(width: 22)
+                        Text(s.rawValue).fontWeight(selected ? .semibold : .regular)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(selected ? 0.11 : 0)))
+                    .padding(.horizontal, 9)
+                    .frame(height: 34)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(selected ? 0.1 : 0)))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -148,9 +151,9 @@ struct SettingsRootView: View {
             Spacer()
         }
         .padding(.horizontal, 10)
-        .padding(.top, 52)      // deja sitio a los botones de la ventana
-        .frame(width: 196)
-        .background(SidebarBackground())
+        .padding(.top, 50)      // deja sitio a los botones de la ventana
+        .frame(width: sidebarWidth)
+        .sidebarBackground()
     }
 
     @ViewBuilder private var content: some View {
@@ -171,12 +174,14 @@ struct SettingsRootView: View {
 
 /// Grupo de filas con fondo y borde redondeado.
 private struct Card<Content: View>: View {
+    @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.09)))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(scheme == .dark ? Color.white.opacity(0.055) : Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
 }
 
@@ -204,8 +209,8 @@ private struct Row<Control: View>: View {
             Spacer(minLength: 8)
             control
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .frame(minHeight: 42)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(minHeight: 46)
     }
 }
 
@@ -241,8 +246,28 @@ private struct SliderRow: View {
     }
 }
 
+/// Slider con la cifra en grande.
+private struct BigSlider: View {
+    var title: String
+    @Binding var value: Double
+
+    var body: some View {
+        Card {
+            VStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                    Spacer(minLength: 4)
+                    Text(String(format: "%.0f %%", value)).font(.kanit(24)).monospacedDigit()
+                }
+                Slider(value: $value, in: 0...100) { Text(title) }.labelsHidden().tint(.daylux)
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
+        }
+    }
+}
+
 private struct Line: View {
-    var body: some View { Divider().padding(.leading, 14) }
+    var body: some View { Divider().padding(.leading, 16) }
 }
 
 private struct Note: View {
@@ -257,36 +282,48 @@ private struct Note: View {
 
 // MARK: - Curva
 
+/// Editor de la curva sobre el cielo de ahora.
+private struct CurveSky: View {
+    static let height: CGFloat = 272
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            DayCurveView(editable: true, includeOffset: false, bleed: 36)
+                .padding(.top, 52).padding(.bottom, 36)
+            Text(SettingsSection.curve.rawValue).font(.kanit(24))
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .padding(.leading, 24).padding(.top, 14)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottom) {
+            HourScale()
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .padding(.bottom, 10)
+            .allowsHitTesting(false)
+        }
+        .foregroundStyle(.white)
+        .frame(height: Self.height)
+        .clipped()
+    }
+}
+
 private struct CurveSettings: View {
     @EnvironmentObject var engine: Engine
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Card {
-                VStack(spacing: 5) {
-                    DayCurveView(editable: true, includeOffset: false).frame(height: 200)
-                    HStack {
-                        Text("0 h"); Spacer(); Text("6 h"); Spacer(); Text("12 h"); Spacer(); Text("18 h"); Spacer(); Text("24 h")
-                    }
-                    .font(.caption2).foregroundStyle(.secondary)
-                }
-                .padding(12)
-            }
             HStack(alignment: .top) {
                 Note("Clic: añadir punto. Arrastrar: mover. Doble clic: borrar.\nLa mañana y la tarde son independientes, y la curva se adapta sola a cada estación.")
                 Spacer()
                 Button("Restablecer") { engine.curve = .standard }
             }
+            HStack(spacing: 12) {
+                BigSlider(title: "Mínimo (noche)", value: Binding(get: { engine.curve.night }, set: { engine.setCurveEnds(night: $0) }))
+                BigSlider(title: "Máximo (mediodía)", value: Binding(get: { engine.curve.noon }, set: { engine.setCurveEnds(noon: $0) }))
+            }
             Card {
-                SliderRow(title: "Brillo mínimo (noche)",
-                          value: Binding(get: { engine.curve.night }, set: { engine.setCurveEnds(night: $0) }),
-                          range: 0...100, format: "%.0f %%")
-                Line()
-                SliderRow(title: "Brillo máximo (mediodía)",
-                          value: Binding(get: { engine.curve.noon }, set: { engine.setCurveEnds(noon: $0) }),
-                          range: 0...100, format: "%.0f %%")
-                Line()
-                SliderRow(title: "Altura del sol para el brillo de noche",
+                SliderRow(title: "Altura del sol para la noche",
                           detail: "−6°: fin del crepúsculo",
                           value: $engine.darkElevation, range: -18...5, format: "%.0f°")
             }
@@ -339,7 +376,7 @@ private struct CloudSettings: View {
                             Text(engine.cloudStatus)
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 14).padding(.vertical, 11)
+                        .padding(.horizontal, 16).padding(.vertical, 11)
                     }
                 }
                 if !engine.skyComparison.isEmpty { Note(engine.skyComparison) }
@@ -374,7 +411,7 @@ private struct AppSettings: View {
                     Text("Todavía no hay ninguna app. Añade una y elige su brillo.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 14).padding(.vertical, 22)
+                        .padding(.horizontal, 16).padding(.vertical, 22)
                 }
                 ForEach(engine.appRules) { rule in
                     HStack(spacing: 12) {
@@ -391,7 +428,7 @@ private struct AppSettings: View {
                         .help("Quitar \(rule.name)")
                         .accessibilityLabel("Quitar \(rule.name)")
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .padding(.horizontal, 16).padding(.vertical, 9)
                     if rule.id != engine.appRules.last?.id { Line() }
                 }
             }
@@ -471,11 +508,13 @@ private struct PresetSettings: View {
                             .frame(width: 46, alignment: .trailing)
                         keyButton(p)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
                     if p.id != engine.presets.last?.id { Line() }
                 }
             }
             Card {
+                ToggleRow("Mostrar los atajos en el panel", isOn: $engine.showPresets)
+                Line()
                 Row("Volver a la curva", "Tras usar un atajo, el automático se activa solo") {
                     Picker("Volver a la curva", selection: $engine.presetReturn) {
                         Text("A los 30 minutos").tag(30)
@@ -488,7 +527,7 @@ private struct PresetSettings: View {
                     .labelsHidden().fixedSize()
                 }
             }
-            Note("Son los tres botones del panel: fijan ese brillo y desactivan el automático. Para asignar una tecla, pulsa «Tecla…» y después una de F3 a F20 o una combinación con ⌘ o ⌃. Esc cancela.")
+            Note("Cada atajo fija su brillo y desactiva el automático. Para asignar una tecla, pulsa «Tecla…» y después una de F3 a F20 o una combinación con ⌘ o ⌃. Esc cancela.")
         }
         .onDisappear { recorder.stop() }
     }

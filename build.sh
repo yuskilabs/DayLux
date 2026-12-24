@@ -17,7 +17,7 @@ swiftc -O -parse-as-library \
 
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-cp assets/banner-claro.png assets/banner-oscuro.png assets/yuskilabs-claro.svg assets/yuskilabs-oscuro.svg "$APP/Contents/Resources/"
+cp assets/banner-claro.png assets/banner-oscuro.png assets/yuskilabs-claro.svg assets/yuskilabs-oscuro.svg assets/fuente/Kanit-Medium.ttf assets/fuente/Kanit-OFL.txt "$APP/Contents/Resources/"
 # Icono con versión clara y oscura (formato Icon Composer). Necesita Xcode (actool);
 # si no está, se queda el AppIcon.icns de siempre.
 if xcrun --find actool >/dev/null 2>&1; then
