@@ -1,0 +1,10 @@
+/* com.apple.actool.compilation-results */
+/Users/runner/work/DayLux/DayLux/build/DayLux.app/Contents/Resources/AppIcon.icns
+/Users/runner/work/DayLux/DayLux/build/DayLux.app/Contents/Resources/Assets.car
+/Users/runner/work/DayLux/DayLux/build/icon-partial.plist
+
+Icono claro/oscuro compilado (Assets.car)
+
+Listo: build/DayLux.app
+Prueba rápida de DDC:  build/DayLux.app/Contents/MacOS/DayLux --probe
+Instalar:              cp -R build/DayLux.app /Applications/ && open /Applications/DayLux.app
